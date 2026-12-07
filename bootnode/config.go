@@ -217,6 +217,10 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("max nodes per IP must be positive")
 	}
 
+	if c.MaxSessions < 0 {
+		return fmt.Errorf("max sessions must not be negative")
+	}
+
 	if c.Discv4MaxNodes < 0 {
 		return fmt.Errorf("discv4 max nodes must not be negative")
 	}

@@ -303,6 +303,15 @@ func TestValidate_SameKeyDifferentPortRejected(t *testing.T) {
 	}
 }
 
+func TestValidate_NegativeMaxSessionsRejected(t *testing.T) {
+	cfg := validatableConfig(t)
+	cfg.PrivateKey = mustKey(t)
+	cfg.MaxSessions = -1
+	if err := cfg.Validate(); err == nil {
+		t.Fatal("negative max sessions should be rejected")
+	}
+}
+
 func TestValidate_ZeroELGenesisTimeOK(t *testing.T) {
 	cfg := validatableConfig(t)
 	cfg.PrivateKey = mustKey(t)

@@ -26,6 +26,11 @@ type Cache struct {
 	// sessions maps node ID to session
 	sessions map[node.ID]*Session
 
+	// byAddr maps an address string to the node IDs with a session at it, so an
+	// unauthenticated packet cannot make GetByAddr scan every session. Several
+	// identities can share one UDP socket.
+	byAddr map[string]map[node.ID]struct{}
+
 	// sessionLifetime is how long sessions remain valid
 	sessionLifetime time.Duration
 
@@ -61,6 +66,7 @@ func NewCache(maxSessions int, sessionLifetime time.Duration, logger logrus.Fiel
 
 	return &Cache{
 		sessions:        make(map[node.ID]*Session),
+		byAddr:          make(map[string]map[node.ID]struct{}),
 		sessionLifetime: sessionLifetime,
 		maxSessions:     maxSessions,
 		logger:          logger,
@@ -112,14 +118,17 @@ func (c *Cache) Put(session *Session) {
 	// Replacing an existing key frees no slot, so only evict when this Put grows
 	// the map. Handshake recovery replaces a retained session by node ID; without
 	// this check it would evict an unrelated live peer and leave the map short.
-	_, replacing := c.sessions[session.RemoteID]
-	if !replacing && len(c.sessions) >= c.maxSessions {
+	old, replacing := c.sessions[session.RemoteID]
+	if replacing {
+		c.unindexLocked(old)
+	} else if len(c.sessions) >= c.maxSessions {
 		// Find and remove the least recently used session
 		c.evictLRU()
 	}
 
 	// Store the session
 	c.sessions[session.RemoteID] = session
+	c.indexLocked(session.RemoteID, session.Addr())
 
 	c.logger.WithField("nodeID", session.RemoteID).WithField("addr", session.Addr()).WithField("lifetime", c.sessionLifetime).Trace("cached new session")
 }
@@ -133,7 +142,10 @@ func (c *Cache) Delete(nodeID node.ID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	delete(c.sessions, nodeID)
+	if session, ok := c.sessions[nodeID]; ok {
+		c.unindexLocked(session)
+		delete(c.sessions, nodeID)
+	}
 
 	c.logger.WithField("nodeID", nodeID).Trace("deleted session")
 }
@@ -169,6 +181,7 @@ func (c *Cache) CleanupExpired() int {
 	}
 
 	for _, id := range toDelete {
+		c.unindexLocked(c.sessions[id])
 		delete(c.sessions, id)
 	}
 
@@ -179,7 +192,13 @@ func (c *Cache) CleanupExpired() int {
 	return len(toDelete)
 }
 
-// evictLRU removes the least recently used session.
+// evictSample is how many sessions evictLRU compares. An exact scan holds the write
+// lock for the whole cache on every new peer once the cache is full; the oldest of a
+// random sample is close to the least recently used one at any cache size.
+const evictSample = 32
+
+// evictLRU removes the least recently used of a random sample of sessions. Map
+// iteration starts at a random position, which makes the sample random.
 //
 // Must be called with c.mu locked.
 func (c *Cache) evictLRU() {
@@ -187,47 +206,119 @@ func (c *Cache) evictLRU() {
 		return
 	}
 
-	// Find the session with the oldest LastUsed time
-	var oldestID node.ID
+	var oldest *Session
 	var oldestTime time.Time
 
-	first := true
-	for id, session := range c.sessions {
+	seen := 0
+	for _, session := range c.sessions {
 		session.mu.RLock()
 		lastUsed := session.LastUsed
 		session.mu.RUnlock()
 
-		if first || lastUsed.Before(oldestTime) {
-			oldestID = id
+		if oldest == nil || lastUsed.Before(oldestTime) {
+			oldest = session
 			oldestTime = lastUsed
-			first = false
+		}
+		if seen++; seen == evictSample {
+			break
 		}
 	}
 
-	// Delete the oldest session
-	delete(c.sessions, oldestID)
+	c.unindexLocked(oldest)
+	delete(c.sessions, oldest.RemoteID)
 
-	c.logger.WithField("nodeID", oldestID).WithField("lastUsed", time.Since(oldestTime)).Debug("evicted LRU session")
+	c.logger.WithField("nodeID", oldest.RemoteID).WithField("lastUsed", time.Since(oldestTime)).Debug("evicted LRU session")
 }
 
-// GetByAddr retrieves a session by network address.
+// Must be called with c.mu locked.
+func (c *Cache) indexLocked(id node.ID, addr *net.UDPAddr) {
+	if addr == nil {
+		return
+	}
+	key := addr.String()
+	ids := c.byAddr[key]
+	if ids == nil {
+		ids = make(map[node.ID]struct{}, 1)
+		c.byAddr[key] = ids
+	}
+	ids[id] = struct{}{}
+}
+
+// unindexLocked drops the address entry of a session that leaves the cache.
 //
-// This is slower than GetByID since it requires scanning all sessions.
-// Use GetByID when possible.
+// Must be called with c.mu locked.
+func (c *Cache) unindexLocked(session *Session) {
+	addr := session.Addr()
+	if addr == nil {
+		return
+	}
+	key := addr.String()
+	delete(c.byAddr[key], session.RemoteID)
+	if len(c.byAddr[key]) == 0 {
+		delete(c.byAddr, key)
+	}
+}
+
+// UpdateAddr moves a cached session to a new address and keeps the address index
+// in step with it.
+func (c *Cache) UpdateAddr(session *Session, addr *net.UDPAddr) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	cached := c.sessions[session.RemoteID] == session
+	if cached {
+		c.unindexLocked(session)
+	}
+	session.UpdateAddr(addr)
+	if cached {
+		c.indexLocked(session.RemoteID, addr)
+	}
+}
+
+// GetByAddr retrieves the most recently used live session at a network address.
 func (c *Cache) GetByAddr(addr *net.UDPAddr) *Session {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 
-	for _, session := range c.sessions {
-		if session.Addr().String() == addr.String() {
-			if !session.IsExpired() {
-				session.Touch()
-				return session
-			}
+	var best *Session
+	var bestUsed time.Time
+	for id := range c.byAddr[addr.String()] {
+		session := c.sessions[id]
+		if session == nil || session.IsExpired() {
+			continue
+		}
+		session.mu.RLock()
+		lastUsed := session.LastUsed
+		session.mu.RUnlock()
+		if best == nil || lastUsed.After(bestUsed) {
+			best, bestUsed = session, lastUsed
 		}
 	}
+	if best != nil {
+		best.Touch()
+	}
+	return best
+}
 
-	return nil
+// GetBySentNonce returns the live session at addr that sent nonce. Several
+// identities can share one address, and only the one we sent the packet to can quote
+// its nonce. atAddr reports whether any live session exists at addr.
+func (c *Cache) GetBySentNonce(addr *net.UDPAddr, nonce []byte) (sess *Session, atAddr bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	for id := range c.byAddr[addr.String()] {
+		session := c.sessions[id]
+		if session == nil || session.IsExpired() {
+			continue
+		}
+		atAddr = true
+		if session.SentNonce(nonce) {
+			session.Touch()
+			return session, true
+		}
+	}
+	return nil, atAddr
 }
 
 // Stats returns statistics about the cache.
@@ -282,6 +373,7 @@ func (c *Cache) Close() error {
 	defer c.mu.Unlock()
 
 	c.sessions = nil
+	c.byAddr = nil
 
 	return nil
 }
