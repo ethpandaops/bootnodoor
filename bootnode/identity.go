@@ -83,3 +83,14 @@ func sameKey(a, b *ecdsa.PrivateKey) bool {
 	}
 	return bytes.Equal(ethcrypto.FromECDSA(a), ethcrypto.FromECDSA(b))
 }
+
+func (id *identity) metricsName() string {
+	switch {
+	case id.servesEL && id.servesCL:
+		return "dual"
+	case id.servesCL:
+		return "cl"
+	default:
+		return "el"
+	}
+}

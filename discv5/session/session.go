@@ -4,6 +4,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ethpandaops/bootnodoor/discv5/node"
@@ -45,6 +46,10 @@ type Session struct {
 	// LastUsed is the last time this session was used
 	LastUsed time.Time
 
+	// awaitingReply is set on an initiator session until a packet from the peer decrypts under
+	// its keys; sending the handshake packet does not prove that the peer accepted it.
+	awaitingReply atomic.Bool
+
 	// sentNonces holds the nonces of recent ordinary packets we sent, oldest first.
 	sentNonces []string
 
@@ -73,7 +78,7 @@ func NewSession(
 ) *Session {
 	now := time.Now()
 
-	return &Session{
+	s := &Session{
 		RemoteID:    remoteID,
 		remoteAddr:  remoteAddr,
 		Keys:        keys,
@@ -82,6 +87,13 @@ func NewSession(
 		ExpiresAt:   now.Add(lifetime),
 		LastUsed:    now,
 	}
+	s.awaitingReply.Store(isInitiator)
+	return s
+}
+
+// ConfirmReply reports true once, for the first reply on an initiator session.
+func (s *Session) ConfirmReply() bool {
+	return s.awaitingReply.CompareAndSwap(true, false)
 }
 
 // IsExpired checks if the session has expired.
