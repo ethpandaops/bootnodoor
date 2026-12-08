@@ -100,6 +100,8 @@ type Handler struct {
 	// transport is used to send UDP packets
 	transport Transport
 
+	peers *peerWindows
+
 	// mu protects handler state
 	mu sync.RWMutex
 
@@ -169,6 +171,9 @@ type HandlerConfig struct {
 	// MaxPendingPerIP is the maximum number of pending entries per IP address (0 = 10)
 	MaxPendingPerIP int
 
+	// MetricsIdentity labels this handler's metrics, so that identities in one process stay apart.
+	MetricsIdentity string
+
 	// Logger for debug messages
 	Logger logrus.FieldLogger
 }
@@ -197,6 +202,7 @@ func NewHandler(ctx context.Context, cfg HandlerConfig) *Handler {
 	h := &Handler{
 		config:            cfg,
 		ctx:               ctx,
+		peers:             newPeerWindows(time.Now()),
 		requests:          NewRequestTracker(cfg.RequestTimeout),
 		pendingHandshakes: make(map[string]*PendingHandshake),
 		pendingChallenges: make(map[string]*PendingChallenge),
@@ -472,6 +478,10 @@ func (h *Handler) handleOrdinaryPacket(packet *Packet, from *net.UDPAddr, localA
 		}).Debug("handler: decryption failed, keeping session and sending WHOAREYOU")
 
 		return h.sendWHOAREYOU(from, srcNodeID, packet.Header.Nonce, localAddr)
+	}
+
+	if sess.ConfirmReply() {
+		h.recordHandshake(srcNodeID, "outbound")
 	}
 
 	// Only now is the sender proven: AES-GCM over the header authenticates
@@ -872,6 +882,8 @@ func (h *Handler) handleHandshakePacket(packet *Packet, from *net.UDPAddr, local
 		h.config.Logger.WithError(err).Error("handler: failed to decrypt handshake message")
 		return fmt.Errorf("failed to decrypt handshake message: %w", err)
 	}
+
+	h.recordHandshake(sourceNodeID, "inbound")
 
 	// Establish the session
 	sess := session.NewSession(
@@ -1380,6 +1392,7 @@ func (h *Handler) sendWHOAREYOU(to *net.UDPAddr, destNodeID node.ID, nonce []byt
 			if err := transport.Send(existing.PacketBytes, to, localAddr); err != nil {
 				return fmt.Errorf("failed to resend WHOAREYOU packet: %w", err)
 			}
+			whoareyouSent.WithLabelValues(h.config.MetricsIdentity).Inc()
 
 			return nil
 		}
@@ -1403,6 +1416,8 @@ func (h *Handler) sendWHOAREYOU(to *net.UDPAddr, destNodeID node.ID, nonce []byt
 	if err := transport.Send(packetBytes, to, localAddr); err != nil {
 		return fmt.Errorf("failed to send WHOAREYOU packet: %w", err)
 	}
+
+	whoareyouSent.WithLabelValues(h.config.MetricsIdentity).Inc()
 
 	h.config.Logger.WithFields(logrus.Fields{
 		"to":        to,
@@ -1518,6 +1533,7 @@ func (h *Handler) cleanupExpiredEntries() {
 
 	// Clean up expired sessions
 	expiredSessions := h.config.Sessions.CleanupExpired()
+	sessionsCached.WithLabelValues(h.config.MetricsIdentity).Set(float64(h.config.Sessions.Count()))
 
 	if expiredHandshakes > 0 || expiredChallenges > 0 || expiredSessions > 0 || retriedHandshakes > 0 {
 		h.config.Logger.WithFields(logrus.Fields{

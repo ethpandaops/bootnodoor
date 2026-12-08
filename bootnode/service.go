@@ -319,6 +319,7 @@ func (s *Service) initDiscv5(id *identity) error {
 	discv5Config.PrivateKey = id.key
 	discv5Config.SessionLifetime = s.config.SessionLifetime
 	discv5Config.MaxSessions = s.config.MaxSessions
+	discv5Config.MetricsIdentity = id.metricsName()
 	discv5Config.Logger = s.config.Logger
 
 	// FINDNODE is scoped to the layers this identity serves.
@@ -1282,7 +1283,7 @@ func (s *Service) onNodeSeen(n *v5node.Node, timestamp time.Time) {
 				s.elNodeDB.QueueUpdate(genericNode)
 			}
 		} else if !isEL {
-			s.evictWrongChain(s.elTable, s.elNodeDB, [32]byte(nodeID), n.Record(), db.LayerEL)
+			s.evictWrongChain(s.elTable, s.elNodeDB, [32]byte(nodeID), n.Record(), db.LayerEL, recordOther)
 		}
 		if isCL && s.clTable != nil && s.clNodeDB != nil {
 			if genericNode := s.clTable.Get(nodeID); genericNode != nil {
@@ -1291,7 +1292,7 @@ func (s *Service) onNodeSeen(n *v5node.Node, timestamp time.Time) {
 				s.clNodeDB.QueueUpdate(genericNode)
 			}
 		} else if !isCL {
-			s.evictWrongChain(s.clTable, s.clNodeDB, [32]byte(nodeID), n.Record(), db.LayerCL)
+			s.evictWrongChain(s.clTable, s.clNodeDB, [32]byte(nodeID), n.Record(), db.LayerCL, recordOther)
 		}
 	}
 }
@@ -1344,7 +1345,7 @@ func (s *Service) onNodeSeenV4(n *v4node.Node, timestamp time.Time) {
 			stored := genericNode.Record()
 			if rec := n.ENR(); rec != nil && (stored == nil || rec.Seq() > stored.Seq()) {
 				if !s.checkAndAddNodeV4(n) {
-					s.evictWrongChain(s.elTable, s.elNodeDB, n.ID(), rec, db.LayerEL)
+					s.evictWrongChain(s.elTable, s.elNodeDB, n.ID(), rec, db.LayerEL, recordOther)
 					return
 				}
 				genericNode = s.elTable.Get(n.ID())
@@ -1356,7 +1357,7 @@ func (s *Service) onNodeSeenV4(n *v4node.Node, timestamp time.Time) {
 				// the fork filter rejects; classify like the v5 path does.
 				if !s.config.ServeAll && s.enrManager != nil && stored != nil {
 					if isEL, _ := s.classifyELNode(n.ID(), stored); !isEL {
-						s.evictWrongChain(s.elTable, s.elNodeDB, n.ID(), stored, db.LayerEL)
+						s.evictWrongChain(s.elTable, s.elNodeDB, n.ID(), stored, db.LayerEL, recordOther)
 						return
 					}
 				}
@@ -1484,15 +1485,15 @@ func (s *Service) admitELLookupNode(n *nodes.Node) services.AdmissionResult {
 			// A record with no eth entry is a consensus node, not an
 			// execution node on the wrong fork.
 			if !n.Record().Has("eth") {
-				s.markBadNode(n, db.LayerEL, "not_el")
+				s.rejectLookup(n, db.LayerEL, "not_el")
 				return services.AdmissionRejectedLayer
 			}
 			s.config.Logger.WithFields(logrus.Fields{
 				"peerID": n.PeerID(),
 				"eth":    forkID.String(),
 			}).Debug("EL lookup admission rejected: incompatible fork id")
-			s.evictWrongChain(s.elTable, s.elNodeDB, n.ID(), n.Record(), db.LayerEL)
-			s.markBadNode(n, db.LayerEL, "invalid_fork_id")
+			s.evictWrongChain(s.elTable, s.elNodeDB, n.ID(), n.Record(), db.LayerEL, lookupRecordSource(n))
+			s.rejectLookup(n, db.LayerEL, "invalid_fork_id")
 			return services.AdmissionRejectedFilter
 		}
 	}
@@ -1518,11 +1519,11 @@ func (s *Service) admitCLLookupNode(n *nodes.Node) services.AdmissionResult {
 			// No eth2 entry means an execution node, not a consensus
 			// node on the wrong digest; keep the two distinguishable.
 			if !n.Record().Has("eth2") {
-				s.markBadNode(n, db.LayerCL, "not_cl")
+				s.rejectLookup(n, db.LayerCL, "not_cl")
 				return services.AdmissionRejectedLayer
 			}
-			s.evictWrongChain(s.clTable, s.clNodeDB, n.ID(), n.Record(), db.LayerCL)
-			s.markBadNode(n, db.LayerCL, "invalid_fork_digest")
+			s.evictWrongChain(s.clTable, s.clNodeDB, n.ID(), n.Record(), db.LayerCL, lookupRecordSource(n))
+			s.rejectLookup(n, db.LayerCL, "invalid_fork_digest")
 			return services.AdmissionRejectedFilter
 		}
 	}
@@ -1537,7 +1538,7 @@ func (s *Service) admitCLLookupNode(n *nodes.Node) services.AdmissionResult {
 // The failing record is installed on the evicted node before it is persisted.
 // Startup load and sweep promotion classify the stored record and never read
 // bad_nodes, so persisting the old record would let the peer return.
-func (s *Service) evictWrongChain(table *nodes.FlatTable, ndb *nodes.NodeDB, nodeID [32]byte, record *enr.Record, layer db.NodeLayer) {
+func (s *Service) evictWrongChain(table *nodes.FlatTable, ndb *nodes.NodeDB, nodeID [32]byte, record *enr.Record, layer db.NodeLayer, source string) {
 	if s.config.ServeAll || s.enrManager == nil || table == nil || ndb == nil {
 		return
 	}
@@ -1562,6 +1563,7 @@ func (s *Service) evictWrongChain(table *nodes.FlatTable, ndb *nodes.NodeDB, nod
 	if evicted == nil {
 		return
 	}
+	wrongChainEvictions.WithLabelValues(string(layer), source).Inc()
 
 	evicted.UpdateENR(record)
 	evicted.SetLastActive(time.Now())
@@ -1771,10 +1773,10 @@ func (s *Service) checkAndAddNode(n *v5node.Node) bool {
 	}
 
 	if !isEL {
-		s.evictWrongChain(s.elTable, s.elNodeDB, [32]byte(n.ID()), n.Record(), db.LayerEL)
+		s.evictWrongChain(s.elTable, s.elNodeDB, [32]byte(n.ID()), n.Record(), db.LayerEL, recordOther)
 	}
 	if !isCL {
-		s.evictWrongChain(s.clTable, s.clNodeDB, [32]byte(n.ID()), n.Record(), db.LayerCL)
+		s.evictWrongChain(s.clTable, s.clNodeDB, [32]byte(n.ID()), n.Record(), db.LayerCL, recordOther)
 	}
 
 	// Add to appropriate table(s)
