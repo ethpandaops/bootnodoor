@@ -2,6 +2,7 @@ package node
 
 import (
 	"math/bits"
+	"slices"
 )
 
 // Distance calculates the XOR distance between two node IDs.
@@ -131,7 +132,6 @@ func FindClosest(target ID, nodes []ID, k int) []ID {
 		return result
 	}
 
-	// Use partial sort to find k closest
 	result := make([]ID, len(nodes))
 	copy(result, nodes)
 	sortByDistance(target, result)
@@ -141,17 +141,7 @@ func FindClosest(target ID, nodes []ID, k int) []ID {
 
 // sortByDistance sorts node IDs by distance to target (closest first).
 func sortByDistance(target ID, nodes []ID) {
-	// Simple insertion sort (efficient for small lists)
-	for i := 1; i < len(nodes); i++ {
-		key := nodes[i]
-		j := i - 1
-
-		for j >= 0 && Compare(target, key, nodes[j]) < 0 {
-			nodes[j+1] = nodes[j]
-			j--
-		}
-		nodes[j+1] = key
-	}
+	slices.SortFunc(nodes, func(a, b ID) int { return Compare(target, a, b) })
 }
 
 // BucketIndex returns the bucket index for a given distance.
