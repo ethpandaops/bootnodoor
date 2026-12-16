@@ -124,15 +124,12 @@ func ByIP(cidr string) ENRFilter {
 	}
 
 	return func(r *Record) bool {
-		ip := r.IP()
-		if ip == nil {
-			// Also check IPv6
-			ip = r.IP6()
+		// Either family may match: a record can carry both.
+		if ip := r.IP(); ip != nil && ipNet.Contains(ip) {
+			return true
 		}
-		if ip == nil {
-			return false
-		}
-		return ipNet.Contains(ip)
+		ip6 := r.IP6()
+		return ip6 != nil && ipNet.Contains(ip6)
 	}
 }
 
@@ -233,15 +230,12 @@ func LANAwareResponseFilter() ResponseFilter {
 	return func(requester *net.UDPAddr, r *Record) bool {
 		requesterIsLAN := IsLANAddress(requester.IP)
 
-		recordIP := r.IP()
-		if recordIP == nil {
-			recordIP = r.IP6()
-		}
-		if recordIP == nil {
+		if r.IP() == nil && r.IP6() == nil {
 			return false // No IP in record
 		}
 
-		recordIsLAN := IsLANAddress(recordIP)
+		// A record is only LAN-bound when neither family is routable.
+		recordIsLAN := !r.HasWANAddress()
 
 		// Don't serve LAN nodes to WAN requesters
 		if !requesterIsLAN && recordIsLAN {

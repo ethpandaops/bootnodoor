@@ -310,24 +310,71 @@ func (r *Record) UDP6() uint16 {
 	return 0
 }
 
-// UDPEndpoint returns the discovery endpoint the record advertises, keeping
-// the port paired with its address family: ip goes with udp, ip6 with udp6
-// (falling back to udp, which dual-stack records share across both families).
+// UDPEndpoint returns the discovery endpoint the record advertises.
+//
+// A record may carry an address per family. Like go-ethereum, the most global
+// one wins and IPv4 wins a tie: a client that knows a static IPv6 but has not
+// learned its IPv4 yet publishes ip=127.0.0.1 next to a global ip6, and its
+// peers reach it over IPv6. Taking ip whenever it is present would pick the
+// loopback address and make such a node unreachable for us.
+//
+// The port stays paired with its address family: ip goes with udp, ip6 with
+// udp6 (falling back to udp, which dual-stack records share across both
+// families).
 //
 // Returns nil when the record carries no IP or no usable port.
 func (r *Record) UDPEndpoint() *net.UDPAddr {
-	ip := r.IP()
-	port := r.UDP()
-	if ip == nil {
-		ip = r.IP6()
-		if p := r.UDP6(); p != 0 {
-			port = p
+	ip4, ip6 := r.IP(), r.IP6()
+
+	if ip6 != nil && (ip4 == nil || addrLocality(ip6) > addrLocality(ip4)) {
+		port := r.UDP6()
+		if port == 0 {
+			port = r.UDP()
 		}
+		if port == 0 {
+			return nil
+		}
+
+		return &net.UDPAddr{IP: ip6, Port: int(port)}
 	}
-	if ip == nil || port == 0 {
+
+	port := r.UDP()
+	if ip4 == nil || port == 0 {
 		return nil
 	}
-	return &net.UDPAddr{IP: ip, Port: int(port)}
+
+	return &net.UDPAddr{IP: ip4, Port: int(port)}
+}
+
+// HasWANAddress reports whether the record advertises at least one address
+// that is routable from the public internet, in either family.
+func (r *Record) HasWANAddress() bool {
+	return addrLocality(r.IP()) == localityGlobal || addrLocality(r.IP6()) == localityGlobal
+}
+
+// Address scopes, ordered from least to most widely reachable.
+const (
+	localityNone = iota
+	localityLoopback
+	localityLinkLocal
+	localityPrivate
+	localityGlobal
+)
+
+// addrLocality ranks how widely an address is reachable.
+func addrLocality(ip net.IP) int {
+	switch {
+	case ip == nil || ip.IsUnspecified() || ip.IsMulticast():
+		return localityNone
+	case ip.IsLoopback():
+		return localityLoopback
+	case ip.IsLinkLocalUnicast():
+		return localityLinkLocal
+	case ip.IsPrivate():
+		return localityPrivate
+	default:
+		return localityGlobal
+	}
 }
 
 // TCP returns the TCP port from the record.

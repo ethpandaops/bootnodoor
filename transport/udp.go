@@ -262,6 +262,28 @@ func (t *UDPTransport) LocalAddr() *net.UDPAddr {
 	return t.conn.LocalAddr().(*net.UDPAddr)
 }
 
+// SupportsAddr reports whether the socket can send to addr's address family.
+//
+// A socket bound to an IPv4 address only reaches IPv4 and one bound to a
+// specific IPv6 address only IPv6; the IPv6 wildcard is dual-stack.
+func (t *UDPTransport) SupportsAddr(addr *net.UDPAddr) bool {
+	if addr == nil || addr.IP == nil {
+		return false
+	}
+
+	local := t.LocalAddr()
+	dstIsV4 := addr.IP.To4() != nil
+
+	switch {
+	case local.IP.To4() != nil:
+		return dstIsV4
+	case local.IP == nil || local.IP.IsUnspecified():
+		return true
+	default:
+		return !dstIsV4
+	}
+}
+
 // Conn returns the underlying UDP connection.
 func (t *UDPTransport) Conn() *net.UDPConn {
 	return t.conn

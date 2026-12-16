@@ -1820,17 +1820,16 @@ func (s *Service) filterNodesForRequester(nodeList []*nodes.Node, requester *net
 			continue
 		}
 
-		// Apply LAN-aware filtering
-		nodeIP := n.Record().IP()
-		if nodeIP == nil {
-			nodeIP = n.Record().IP6()
-		}
-		if nodeIP == nil {
+		// Apply LAN-aware filtering. A record can carry an address per family
+		// and clients dial the most global one, so a node is only withheld
+		// from a WAN requester when neither address is routable.
+		record := n.Record()
+		if record.IP() == nil && record.IP6() == nil {
 			continue
 		}
 
 		// WAN requesters only get WAN nodes
-		if !requesterIsLAN && v5node.IsLANAddress(nodeIP) {
+		if !requesterIsLAN && !record.HasWANAddress() {
 			continue
 		}
 
