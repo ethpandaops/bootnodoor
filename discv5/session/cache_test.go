@@ -68,3 +68,17 @@ func TestPutNewAtCapacityEvicts(t *testing.T) {
 		t.Fatalf("Count = %d, want the cache bounded at 2", cache.Count())
 	}
 }
+
+func TestConfirmReplyOnlyOnceForInitiator(t *testing.T) {
+	addr := &net.UDPAddr{IP: net.IPv4(198, 51, 100, 1), Port: 30303}
+	initiator := NewSession(node.ID{1}, addr, &SessionKeys{}, true, time.Hour)
+	if !initiator.ConfirmReply() {
+		t.Fatal("first reply on an initiator session is not confirmed")
+	}
+	if initiator.ConfirmReply() {
+		t.Fatal("second reply is confirmed again")
+	}
+	if testSession(2, addr).ConfirmReply() {
+		t.Fatal("recipient session confirms a reply")
+	}
+}

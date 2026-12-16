@@ -152,6 +152,7 @@ func New(cfg *Config, transport Transport) (*Service, error) {
 		OnFindNode:          cfg.OnFindNode,
 		OnTalkReq:           cfg.OnTalkReq,
 		OnPongReceived:      cfg.OnPongReceived,
+		MetricsIdentity:     cfg.MetricsIdentity,
 		Logger:              cfg.Logger,
 	}
 	protocolHandler := protocol.NewHandler(ctx, handlerConfig)
