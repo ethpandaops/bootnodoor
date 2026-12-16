@@ -970,7 +970,7 @@ func (h *Handler) handlePing(msg *Ping, remoteID node.ID, from *net.UDPAddr, rem
 				"ourSeq":   remoteNode.Record().Seq(),
 				"theirSeq": msg.ENRSeq,
 			}).Debug("handler: remote has newer ENR, requesting update")
-			h.requestENRUpdate(remoteNode)
+			h.requestENRUpdate(remoteNode, from)
 		}
 	}
 
@@ -978,12 +978,24 @@ func (h *Handler) handlePing(msg *Ping, remoteID node.ID, from *net.UDPAddr, rem
 	pong := &Pong{
 		RequestID: msg.RequestID,
 		ENRSeq:    h.config.LocalNode.Record().Seq(),
-		IP:        from.IP,
+		IP:        pongRecipientIP(from.IP),
 		Port:      uint16(from.Port),
 	}
 
 	// Send PONG
 	return h.SendMessageFrom(pong, remoteID, from, nil, localAddr)
+}
+
+// pongRecipientIP returns ip in the width the wire format expects: 4 bytes for
+// IPv4, 16 for IPv6. The socket hands IPv4 sources over in 16-byte mapped form,
+// which a peer reading the field by length takes for an IPv6 address and files
+// under the wrong family of its external-endpoint prediction.
+func pongRecipientIP(ip net.IP) net.IP {
+	if v4 := ip.To4(); v4 != nil {
+		return v4
+	}
+
+	return ip
 }
 
 // handlePong handles a PONG message.
@@ -1022,7 +1034,7 @@ func (h *Handler) handlePong(msg *Pong, remoteID node.ID, from *net.UDPAddr, rem
 				"theirSeq": msg.ENRSeq,
 			}).Debug("handler: remote has newer ENR, requesting update")
 			// Request the updated ENR immediately via FINDNODE distance 0
-			h.requestENRUpdate(remoteNode)
+			h.requestENRUpdate(remoteNode, from)
 		}
 	}
 
@@ -1580,15 +1592,26 @@ func (h *Handler) SendPing(n *node.Node) (<-chan *Response, error) {
 //
 // This is called when we detect that a remote node has a newer ENR sequence.
 // The request is sent asynchronously and the response is handled in a goroutine.
-func (h *Handler) requestENRUpdate(n *node.Node) {
+//
+// The request goes to from, the address the triggering message was just
+// authenticated at, not to the endpoint in the record we hold: that record is
+// the stale one, and a peer that has not learned its external address yet
+// advertises one we cannot reach (go-ethereum and erigon start out on
+// 127.0.0.1). Asking the stale endpoint would leave the record stale forever.
+func (h *Handler) requestENRUpdate(n *node.Node, from *net.UDPAddr) {
+	destAddr := from
+	if destAddr == nil {
+		destAddr = n.Addr()
+	}
+
 	go func() {
 		h.config.Logger.WithFields(logrus.Fields{
 			"nodeID": n.ID().String()[:16],
-			"addr":   n.Addr(),
+			"addr":   destAddr,
 		}).Debug("handler: requesting ENR update via FINDNODE distance 0")
 
 		// Send FINDNODE with distance 0 (requests the node's own ENR)
-		respChan, err := h.SendFindNode(n, []uint{0})
+		respChan, err := h.sendFindNodeTo(n, destAddr, []uint{0})
 		if err != nil {
 			h.config.Logger.WithFields(logrus.Fields{
 				"nodeID": n.ID().String()[:16],
@@ -1717,6 +1740,14 @@ func (h *Handler) applyENRUpdate(n *node.Node, records []*enr.Record) bool {
 //
 // Returns a channel that will receive the NODES response.
 func (h *Handler) SendFindNode(n *node.Node, distances []uint) (<-chan *Response, error) {
+	return h.sendFindNodeTo(n, n.Addr(), distances)
+}
+
+// sendFindNodeTo is SendFindNode with an explicit destination, for callers
+// that know a better address for the node than the one its record advertises.
+func (h *Handler) sendFindNodeTo(
+	n *node.Node, destAddr *net.UDPAddr, distances []uint,
+) (<-chan *Response, error) {
 	requestID, err := NewRequestID()
 	if err != nil {
 		return nil, err
@@ -1727,15 +1758,13 @@ func (h *Handler) SendFindNode(n *node.Node, distances []uint) (<-chan *Response
 		Distances: distances,
 	}
 
-	destAddr := n.Addr()
-
 	// Register pending request (store message and node for replay if session becomes stale)
 	respChan := h.requests.AddRequest(requestID, n, findNode, destAddr)
 
 	// Send FINDNODE (pass node object so it's available for handshake if needed)
 	if err := h.SendMessage(findNode, n.ID(), destAddr, n); err != nil {
 		h.config.Logger.WithFields(logrus.Fields{
-			"to":        n.Addr(),
+			"to":        destAddr,
 			"nodeID":    n.ID(),
 			"distances": distances,
 			"error":     err,
@@ -1745,7 +1774,7 @@ func (h *Handler) SendFindNode(n *node.Node, distances []uint) (<-chan *Response
 	}
 
 	h.config.Logger.WithFields(logrus.Fields{
-		"to":        n.Addr(),
+		"to":        destAddr,
 		"nodeID":    n.ID(),
 		"distances": distances,
 	}).Debug("handler: FINDNODE sent successfully")

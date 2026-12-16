@@ -1305,13 +1305,19 @@ func (s *Service) onFindNodeV5(id *identity, msg *v5protocol.FindNode, sourceNod
 	serveCL := id.servesCL
 
 	// A shared identity serves both layers under one ID, so classify a known
-	// requester by its ENR and serve only its layer(s); an unclassifiable known
-	// peer gets nothing, an unknown one (no ENR yet) falls through to both.
+	// requester by its ENR and serve only its layer(s). A requester whose record
+	// names a layer but fails that layer's fork filter is on another chain and
+	// gets nothing. One whose record names no layer at all is treated like an
+	// unknown requester (no ENR yet) and falls through to both: the record we
+	// hold may simply predate the fork entry, and a bootnode answering such a
+	// peer with empty NODES leaves it with no way to find anyone.
 	// Serve-all skips this: every requester gets nodes from every served layer.
 	if !s.config.ServeAll && id.servesEL && id.servesCL && sourceNode != nil && s.enrManager != nil {
 		sourceRecord := sourceNode.Record()
-		serveEL, _ = s.classifyELNode([32]byte(sourceNode.ID()), sourceRecord)
-		serveCL = s.classifyCLNode([32]byte(sourceNode.ID()), sourceRecord)
+		if sourceRecord != nil && (sourceRecord.Has("eth") || sourceRecord.Has("eth2")) {
+			serveEL, _ = s.classifyELNode([32]byte(sourceNode.ID()), sourceRecord)
+			serveCL = s.classifyCLNode([32]byte(sourceNode.ID()), sourceRecord)
+		}
 	}
 
 	if serveEL && s.elTable != nil {

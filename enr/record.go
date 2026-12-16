@@ -437,8 +437,18 @@ func (r *Record) Eth() (EthENRData, bool) {
 
 	var forkList EthENRData
 	if err := r.Get("eth", &forkList); err != nil {
-		// No eth field or decoding failed
-		return nil, false
+		// Some clients publish the fork list wrapped in an RLP byte string
+		// (reth does after a fork transition updates its record). Unwrap it
+		// rather than treating a node on the right chain as forkless.
+		var wrapped []byte
+		if werr := r.Get("eth", &wrapped); werr != nil || len(wrapped) == 0 {
+			return nil, false
+		}
+
+		forkList = nil
+		if derr := rlp.DecodeBytes(wrapped, &forkList); derr != nil {
+			return nil, false
+		}
 	}
 
 	// Check if we have at least one fork ID
