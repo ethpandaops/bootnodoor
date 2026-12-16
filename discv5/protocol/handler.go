@@ -477,7 +477,7 @@ func (h *Handler) handleOrdinaryPacket(packet *Packet, from *net.UDPAddr, localA
 	// Only now is the sender proven: AES-GCM over the header authenticates
 	// possession of the session key, and the source address is not part of the
 	// AAD, so a NAT-rebound peer decrypts fine from its new address.
-	// Zone is part of the comparison because Cache.GetByAddr matches on the full
+	// Zone is part of the comparison because Cache.GetByAddr indexes the full
 	// address string; ignoring it here would let the two disagree for scoped IPv6
 	// and strand a peer that changed interface.
 	if cur := sess.Addr(); cur == nil || cur.Port != from.Port || cur.Zone != from.Zone || !cur.IP.Equal(from.IP) {
@@ -487,7 +487,7 @@ func (h *Handler) handleOrdinaryPacket(packet *Packet, from *net.UDPAddr, localA
 			"newAddr": from,
 		}).Info("handler: node address changed, updating session")
 
-		sess.UpdateAddr(from)
+		h.config.Sessions.UpdateAddr(sess, from)
 	}
 
 	// Decode message from plaintext
@@ -552,22 +552,18 @@ func (h *Handler) handleWHOAREYOUPacket(packet *Packet, from *net.UDPAddr, local
 		// We sent an encrypted packet with our stale session, but they don't have one.
 		// Solution: Look up the pending request, create a handshake with its stored message,
 		// complete the handshake, and replay the request with the same request ID.
-		sess := h.config.Sessions.GetByAddr(from)
-		if sess == nil {
-			// No session at all - truly unexpected WHOAREYOU
-			return fmt.Errorf("no pending handshake for %s", from)
-		}
-
 		// Answering this challenge derives fresh keys and replaces the session, so
 		// a WHOAREYOU nobody authenticated must not reach that path: otherwise
 		// anyone able to reach us from this address could swap a working session
 		// for keys the real peer never agreed to. Only a peer that actually
 		// received one of our packets can quote its nonce.
-		if !sess.SentNonce(packet.Header.Nonce) {
-			h.config.Logger.WithFields(logrus.Fields{
-				"nodeID": sess.RemoteID.String()[:16],
-				"addr":   from,
-			}).Debug("handler: ignoring WHOAREYOU referencing a nonce we never sent")
+		sess, atAddr := h.config.Sessions.GetBySentNonce(from, packet.Header.Nonce)
+		if !atAddr {
+			// No session at all - truly unexpected WHOAREYOU
+			return fmt.Errorf("no pending handshake for %s", from)
+		}
+		if sess == nil {
+			h.config.Logger.WithField("addr", from).Debug("handler: ignoring WHOAREYOU referencing a nonce we never sent")
 			return fmt.Errorf("unsolicited WHOAREYOU from %s", from)
 		}
 

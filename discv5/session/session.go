@@ -166,6 +166,7 @@ func (s *Session) Addr() *net.UDPAddr {
 //
 // Only call this once the sender is authenticated: an unauthenticated packet
 // naming this node ID must not be able to steer where the session points.
+// For a cached session, use Cache.UpdateAddr so the cache's address index follows.
 func (s *Session) UpdateAddr(addr *net.UDPAddr) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
