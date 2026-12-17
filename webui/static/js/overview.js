@@ -368,6 +368,8 @@ window.Overview = (function () {
       key: l.Layer,
       name: l.Name,
       nodesUrl: '/' + l.Layer + '-nodes',
+      verdict: layerVerdict(l, d),
+      funnel: layerFunnel(l, d),
       sections: [
         { key: 'chain', title: 'Chain', head: null, rows: chain },
         { key: 'pool', title: 'Node pool', head: null, rows: pool },
@@ -392,6 +394,118 @@ window.Overview = (function () {
       }),
       scheduleTitle: 'Fork schedule (' + (l.Schedule || []).length + ')'
     };
+  }
+
+  /* The one-line reading of a layer's pool: can this bootnode hand out peers
+     for it, and if not, what stands in the way. */
+  function layerVerdict(l, d) {
+    var p = l.Pool;
+    var up = l.Layer.toUpperCase();
+    var v5 = d.Config.Discv5;
+    var servable = v5 ? p.ServableV5 : p.ServableV4;
+    var proto = v5 ? 'discv5' : 'discv4';
+    var speaks = v5 ? p.SpeaksV5 : p.SpeaksV4;
+
+    if (!p.Active) {
+      return { level: 'idle', label: 'Empty', text: 'No ' + up + ' node has made contact yet.' };
+    }
+    if (!p.Live) {
+      return { level: 'bad', label: 'No live nodes', text: 'None of the ' + num(p.Active) + ' pool nodes has been heard from recently.' };
+    }
+    if (!servable) {
+      var why = !p.Routable ? 'none advertises a publicly routable address'
+        : !speaks ? 'none is flagged as speaking ' + proto
+        : 'no node is both routable and flagged as speaking ' + proto;
+      return { level: 'bad', label: 'Nothing to serve', text: num(p.Live) + ' live nodes, but ' + why + ', so requesters get empty answers.' };
+    }
+
+    var held = [];
+    if (p.Live - p.Routable > 0) held.push(num(p.Live - p.Routable) + ' without a routable address');
+    if (p.Live - speaks > 0) held.push(num(p.Live - speaks) + ' not speaking ' + proto);
+    var share = num(servable) + ' of ' + num(p.Live) + ' live nodes can be handed to requesters';
+
+    if (servable * 2 < p.Live) {
+      return { level: 'warn', label: 'Degraded', text: 'Only ' + share + (held.length ? ' (' + held.join(', ') + ').' : '.') };
+    }
+    if (p.Live * 2 < p.Active) {
+      return { level: 'warn', label: 'Many nodes silent', text: 'Only ' + num(p.Live) + ' of ' + num(p.Active) + ' pool nodes are live; ' + share + '.' };
+    }
+    return { level: 'ok', label: 'Healthy', text: share + (held.length ? ' (' + held.join(', ') + ').' : '.') };
+  }
+
+  /* Pool nodes narrowed down to what a requester can actually be given. */
+  function layerFunnel(l, d) {
+    var p = l.Pool;
+    var v5 = d.Config.Discv5;
+    var steps = [
+      { key: 'pool', label: 'In pool', count: p.Active, tip: 'Nodes in the in-memory pool' },
+      { key: 'live', label: 'Live', count: p.Live, tip: 'Pass the liveness rule; responses are drawn from these' },
+      { key: 'route', label: 'Routable address', count: p.Routable, tip: 'Live nodes advertising a publicly routable address in either family' }
+    ];
+    if (v5) {
+      steps.push({ key: 'v5', label: 'Speak discv5', count: p.SpeaksV5, tip: 'Live nodes flagged as speaking discv5' });
+      steps.push({ key: 'sv5', label: 'Servable (discv5)', count: p.ServableV5, tip: 'Live, routable and speaking discv5: what a requester on the public internet is given' });
+    }
+    if (l.Layer === 'el' && d.Config.Discv4) {
+      steps.push({ key: 'sv4', label: 'Servable (discv4)', count: p.ServableV4, tip: 'Live, routable and speaking discv4' });
+    }
+    return steps.map(function (step) {
+      step.text = num(step.count);
+      step.width = p.Active ? (step.count / p.Active * 100).toFixed(2) + '%' : '0%';
+      step.cls = step.count === 0 && p.Live > 0 && step.key !== 'sv4' ? 'ov-bad' : '';
+      return step;
+    });
+  }
+
+  function serveTotals(d) {
+    var total = { Requests: 0, Answered: 0, EmptyNoMatch: 0, EmptyWithheld: 0, RefusedLayer: 0 };
+    [d.ServeV5, d.ServeV4].forEach(function (stats) {
+      if (!stats) return;
+      Object.keys(total).forEach(function (k) { total[k] += stats[k] || 0; });
+    });
+    return total;
+  }
+
+  /* How lookups ended, as shares of one bar. */
+  function buildOutcome(d) {
+    var t = serveTotals(d);
+    var parts = [
+      { key: 'ans', label: 'Answered with nodes', count: t.Answered, slot: 'ov-slot-ok', tip: 'Responses carrying at least one node' },
+      { key: 'nomatch', label: 'Empty: no match', count: t.EmptyNoMatch, slot: 'ov-slot-idle', tip: 'No live node at the requested distances. Normal.' },
+      { key: 'held', label: 'Empty: all withheld', count: t.EmptyWithheld, slot: 'ov-slot-bad', tip: 'Candidates existed but every one was withheld from this requester' },
+      { key: 'refused', label: 'Refused: other chain', count: t.RefusedLayer, slot: 'ov-slot-warn', tip: 'Requester\u2019s record names a layer but fails its fork filter' }
+    ];
+    return parts.map(function (part) {
+      part.text = t.Requests ? pct(part.count, t.Requests) : DASH;
+      part.width = t.Requests ? (part.count / t.Requests * 100).toFixed(2) + '%' : '0%';
+      return part;
+    });
+  }
+
+  /* The short list of things worth knowing before reading any table. */
+  function buildInsights(d, layers) {
+    var out = layers.map(function (l) {
+      return { key: 'layer-' + l.key, level: l.verdict.level, title: l.name + ': ' + l.verdict.label, text: l.verdict.text };
+    });
+
+    var t = serveTotals(d);
+    if (!t.Requests) {
+      out.push({ key: 'serve', level: 'idle', title: 'No lookups yet', text: 'No FINDNODE request has been answered from the tables since start.' });
+    } else if (t.EmptyWithheld > 0 && t.EmptyWithheld >= t.Answered) {
+      out.push({ key: 'serve', level: 'bad', title: 'Requesters leave empty-handed', text: pct(t.EmptyWithheld, t.Requests) + ' of lookups were answered empty because every candidate was withheld; only ' + pct(t.Answered, t.Requests) + ' carried nodes.' });
+    } else {
+      out.push({ key: 'serve', level: 'ok', title: pct(t.Answered, t.Requests) + ' of lookups return nodes', text: num(t.Requests) + ' lookups since start, ' + perMin(d.Rates.Requests1m) + ' now' + (t.EmptyWithheld ? '; ' + pct(t.EmptyWithheld, t.Requests) + ' empty because withheld.' : '.') });
+    }
+
+    var sess = d.Sessions;
+    if (d.Config.Discv5 && sess && sess.Limit) {
+      if (sess.Cached >= sess.Limit) {
+        out.push({ key: 'sess', level: 'warn', title: 'Session cache full', text: num(sess.Cached) + ' of ' + num(sess.Limit) + ' sessions cached; peers are evicted and must handshake again. Raise --max-sessions.' });
+      } else {
+        out.push({ key: 'sess', level: 'ok', title: 'Session cache ' + pct(sess.Cached, sess.Limit) + ' used', text: num(sess.Cached) + ' of ' + num(sess.Limit) + ' sessions cached.' });
+      }
+    }
+    return out;
   }
 
   function buildPanels(d) {
@@ -515,12 +629,15 @@ window.Overview = (function () {
   }
 
   function build(d) {
+    var layers = d.Layers.map(function (l) { return buildLayer(l, d); });
     return {
       running: !!d.Running,
       chips: buildChips(d),
       identities: buildIdentities(d),
+      insights: buildInsights(d, layers),
       tiles: buildTiles(d),
-      layers: d.Layers.map(function (l) { return buildLayer(l, d); }),
+      layers: layers,
+      outcome: buildOutcome(d),
       panels: buildPanels(d)
     };
   }
@@ -626,16 +743,39 @@ window.Overview = (function () {
     if (vm.hasMeter) set(vm.meter, (Math.min(1, t.meter) * 100).toFixed(1) + '%');
   }
 
+  var STATE_SECTIONS = ['chain', 'pool', 'serve'];
+
+  function makeStep(step) {
+    return { key: step.key, label: step.label, tip: step.tip, text: ko.observable(''), width: ko.observable('0%'), cls: ko.observable('') };
+  }
+
+  function updateStep(vm, step) {
+    set(vm.text, step.text);
+    set(vm.width, step.width);
+    set(vm.cls, step.cls);
+  }
+
   function makeLayer(l) {
-    return {
+    var vm = {
       key: l.key, name: l.name, nodesUrl: l.nodesUrl,
+      verdict: ko.observable({ level: 'idle', label: '', text: '' }), funnel: ko.observableArray([]),
       sections: ko.observableArray([]), family: ko.observableArray([]),
       clients: ko.observableArray([]), clientsEmpty: ko.observable(false), forks: ko.observableArray([]),
       schedule: ko.observableArray([]), scheduleTitle: ko.observable('')
     };
+    /* What the pool is, and what has happened to it since start. */
+    vm.state = ko.pureComputed(function () {
+      return vm.sections().filter(function (sec) { return STATE_SECTIONS.indexOf(sec.key) >= 0; });
+    });
+    vm.activity = ko.pureComputed(function () {
+      return vm.sections().filter(function (sec) { return STATE_SECTIONS.indexOf(sec.key) < 0; });
+    });
+    return vm;
   }
 
   function updateLayer(vm, l) {
+    setJSON(vm.verdict, l.verdict);
+    sync(vm.funnel, l.funnel, makeStep, updateStep);
     sync(vm.sections, l.sections, makeSection, updateSection);
     sync(vm.family, l.family, makeSegment, function (svm, f) {
       set(svm.tip, f.tip);
@@ -779,6 +919,14 @@ window.Overview = (function () {
     self.tiles = ko.observableArray([]);
     self.layers = ko.observableArray([]);
     self.panels = ko.observableArray([]);
+    self.insights = ko.observableArray([]);
+    self.outcome = ko.observableArray([]);
+    self.servingPanels = ko.pureComputed(function () {
+      return self.panels().filter(function (panel) { return panel.key === 'serving'; });
+    });
+    self.otherPanels = ko.pureComputed(function () {
+      return self.panels().filter(function (panel) { return panel.key !== 'serving'; });
+    });
     self.statusText = ko.pureComputed(function () { return self.running() ? 'Online' : 'Not started'; });
     self.updatedText = ko.pureComputed(function () {
       tick();
@@ -805,6 +953,19 @@ window.Overview = (function () {
       sync(self.tiles, view.tiles, makeTile, updateTile);
       sync(self.layers, view.layers, makeLayer, updateLayer);
       sync(self.panels, view.panels, makeSection, updateSection);
+      sync(self.insights, view.insights, function (i) {
+        return { key: i.key, level: ko.observable(''), title: ko.observable(''), text: ko.observable('') };
+      }, function (vm, i) {
+        set(vm.level, i.level);
+        set(vm.title, i.title);
+        set(vm.text, i.text);
+      });
+      sync(self.outcome, view.outcome, function (part) {
+        return { key: part.key, label: part.label, slot: part.slot, tip: part.tip, text: ko.observable(''), width: ko.observable('0%') };
+      }, function (vm, part) {
+        set(vm.text, part.text);
+        set(vm.width, part.width);
+      });
       tick(tick() + 1);
     };
 

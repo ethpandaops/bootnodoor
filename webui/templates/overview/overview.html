@@ -9,14 +9,11 @@
       <small class="ms-auto text-nowrap" data-bind="text: updatedText, css: stale() ? 'text-danger' : 'text-muted'"></small>
     </div>
 
-    <!-- Identities: the records to hand out -->
-    <div class="ov-identities" data-bind="foreach: identities, css: { 'ov-identities-two': identities().length > 1 }">
-      <section class="card ov-identity">
-        <div class="card-header ov-card-header">
-          <i class="fa fa-fingerprint text-muted"></i>
-          <span data-bind="text: title"></span>
-        </div>
-        <div class="card-body">
+    <!-- 1. Who we are and whether we are doing our job -->
+    <div class="ov-hero">
+      <div class="ov-hero-main" data-bind="foreach: identities">
+        <section class="ov-identity">
+          <h2 class="ov-eyebrow"><i class="fa fa-fingerprint"></i> <span data-bind="text: title"></span> <small>records to hand out</small></h2>
           <div class="ov-records" data-bind="foreach: records">
             <div class="ov-record">
               <span class="ov-record-label ov-help" data-bind="text: label, attr: { title: hint }"></span>
@@ -39,13 +36,22 @@
               </span>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
+      <aside class="ov-hero-side">
+        <h2 class="ov-eyebrow"><i class="fa fa-stethoscope"></i> Health</h2>
+        <ul class="ov-insights" data-bind="foreach: insights">
+          <li data-bind="css: 'ov-level-' + level()">
+            <i class="ov-dot"></i>
+            <div><b data-bind="text: title"></b><span data-bind="text: text"></span></div>
+          </li>
+        </ul>
+      </aside>
     </div>
 
-    <!-- Headline numbers -->
+    <!-- 2. Headline numbers -->
     <div class="ov-tiles" data-bind="foreach: tiles">
-      <section class="card ov-tile">
+      <section class="ov-tile">
         <div class="ov-tile-label ov-help" data-bind="text: label, attr: { title: tip }"></div>
         <div class="ov-tile-value" data-bind="text: value, css: cls"></div>
         <div class="ov-tile-sub" data-bind="text: sub, attr: { title: sub }"></div>
@@ -60,19 +66,26 @@
       </section>
     </div>
 
-    <!-- Per-layer detail -->
+    <!-- 3. Each layer's pool: verdict, funnel, then the numbers behind it -->
     <div class="ov-layers" data-bind="foreach: layers, css: { 'ov-layers-two': layers().length > 1 }">
       <section class="card ov-layer">
-        <div class="card-header ov-card-header">
+        <div class="ov-layer-head">
           <i class="fa fa-layer-group text-muted"></i>
-          <span data-bind="text: name"></span>
-          <a class="ms-auto small" data-bind="attr: { href: nodesUrl }">Node list <i class="fa fa-angle-right"></i></a>
+          <h2 data-bind="text: name"></h2>
+          <span class="ov-verdict" data-bind="text: verdict().label, css: 'ov-level-' + verdict().level"></span>
+          <span class="ov-verdict-text" data-bind="text: verdict().text, attr: { title: verdict().text }"></span>
+          <a class="ms-auto small text-nowrap" data-bind="attr: { href: nodesUrl }">Node list <i class="fa fa-angle-right"></i></a>
         </div>
-        <div class="card-body">
-          <div class="ov-sections">
-            <div class="ov-contents" data-bind="template: { name: 'ov-section', foreach: sections }"></div>
-            <div class="ov-section">
-              <h6 class="ov-section-title">Pool composition</h6>
+        <div class="ov-layer-top">
+          <div class="ov-funnel" data-bind="foreach: funnel">
+            <div class="ov-step" data-bind="attr: { title: tip }">
+              <span class="ov-step-label" data-bind="text: label"></span>
+              <span class="ov-step-track"><span data-bind="style: { width: width }"></span></span>
+              <b data-bind="text: text, css: cls"></b>
+            </div>
+          </div>
+          <div class="ov-comp">
+            <div class="ov-comp-col">
               <div class="ov-dist-title ov-help" title="Address families advertised by live nodes">Address families</div>
               <div class="ov-segments" data-bind="foreach: family">
                 <span data-bind="css: slot, style: { width: width }, attr: { title: tip }"></span>
@@ -80,6 +93,8 @@
               <div class="ov-legend" data-bind="foreach: family">
                 <span data-bind="attr: { title: tip }"><i data-bind="css: slot"></i><span data-bind="text: label"></span> <b data-bind="text: text"></b></span>
               </div>
+            </div>
+            <div class="ov-comp-col">
               <div class="ov-dist-title ov-help" title="Fork field of the pool nodes' records. Nodes on a fork other than the bootnode's are either behind (and expected to update) or were admitted before a fork.">Forks</div>
               <div class="ov-bars" data-bind="foreach: forks">
                 <div class="ov-bar" data-bind="attr: { title: tip }">
@@ -88,6 +103,8 @@
                   <span class="ov-bar-count" data-bind="text: text"></span>
                 </div>
               </div>
+            </div>
+            <div class="ov-comp-col">
               <div class="ov-dist-title ov-help" title="Client names announced in the records of pool nodes (EIP-7636). Most clients do not announce one.">Clients</div>
               <div class="ov-bars" data-bind="foreach: clients">
                 <div class="ov-bar">
@@ -99,37 +116,51 @@
               <div class="ov-empty" data-bind="visible: clientsEmpty">no pool node announces a client name</div>
             </div>
           </div>
-          <details class="ov-schedule">
-            <summary data-bind="text: scheduleTitle"></summary>
-            <div class="table-responsive">
-              <table class="table table-sm ov-table mb-0">
-                <thead>
-                  <tr><th>Fork</th><th>Fork ID / digest</th><th>Activation</th><th>Date</th><th></th></tr>
-                </thead>
-                <tbody data-bind="foreach: schedule">
-                  <tr data-bind="css: { 'ov-current': state() === 'current' }">
-                    <td data-bind="text: name"></td>
-                    <td class="ov-mono"><span data-bind="text: digest"></span> <i class="fa fa-copy ov-copy-icon" role="button" title="Copy" data-bind="attr: { 'data-copy': digest }"></i></td>
-                    <td class="ov-mono" data-bind="text: activation"></td>
-                    <td data-bind="text: when"></td>
-                    <td>
-                      <span class="badge rounded-pill" data-bind="visible: state, text: state, css: state() === 'current' ? 'text-bg-success' : 'text-bg-secondary'"></span>
-                      <span class="text-muted" data-bind="text: rel"></span>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </details>
         </div>
+        <div class="ov-sections" data-bind="template: { name: 'ov-section', foreach: state }"></div>
+        <div class="ov-schedule">
+          <h6 class="ov-section-title" data-bind="text: scheduleTitle"></h6>
+          <div class="table-responsive">
+            <table class="table table-sm ov-table mb-0">
+              <thead>
+                <tr><th>Fork</th><th>Fork ID / digest</th><th>Activation</th><th>Date</th><th></th></tr>
+              </thead>
+              <tbody data-bind="foreach: schedule">
+                <tr data-bind="css: { 'ov-current': state() === 'current' }">
+                  <td data-bind="text: name"></td>
+                  <td class="ov-mono"><span data-bind="text: digest"></span> <i class="fa fa-copy ov-copy-icon" role="button" title="Copy" data-bind="attr: { 'data-copy': digest }"></i></td>
+                  <td class="ov-mono" data-bind="text: activation"></td>
+                  <td data-bind="text: when"></td>
+                  <td>
+                    <span class="badge rounded-pill" data-bind="visible: state, text: state, css: state() === 'current' ? 'text-bg-success' : 'text-bg-secondary'"></span>
+                    <span class="text-muted" data-bind="text: rel"></span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="ov-sections ov-sections-activity" data-bind="template: { name: 'ov-section', foreach: activity }"></div>
       </section>
     </div>
 
-    <!-- Service-wide panels -->
-    <div class="ov-panels" data-bind="foreach: panels">
-      <section class="card ov-panel" data-bind="css: 'ov-panel-' + key">
-        <div class="card-body" data-bind="template: { name: 'ov-section', data: $data }"></div>
-      </section>
+    <!-- 4. What the service did: answers first, then the machinery -->
+    <div class="ov-service">
+      <div class="ov-contents" data-bind="foreach: servingPanels">
+        <section class="card ov-panel ov-panel-serving">
+          <h6 class="ov-section-title"><span>How lookups were answered</span><small>since start</small></h6>
+          <div class="ov-segments ov-outcome" data-bind="foreach: $root.outcome">
+            <span data-bind="css: slot, style: { width: width }, attr: { title: label + ': ' + text() }"></span>
+          </div>
+          <div class="ov-legend" data-bind="foreach: $root.outcome">
+            <span data-bind="attr: { title: tip }"><i data-bind="css: slot"></i><span data-bind="text: label"></span> <b data-bind="text: text"></b></span>
+          </div>
+          <div class="ov-panel-table" data-bind="template: { name: 'ov-section', data: $data }"></div>
+        </section>
+      </div>
+      <div class="ov-contents" data-bind="foreach: otherPanels">
+        <section class="card ov-panel" data-bind="css: 'ov-panel-' + key, template: { name: 'ov-section', data: $data }"></section>
+      </div>
     </div>
   </div>
 
@@ -169,263 +200,303 @@
 
 {{ define "css" }}
 <style>
-/* The overview is a dashboard on the same full-width page frame as the node
-   lists. Everything is laid out with CSS grid so that a refresh, which only
-   changes text, never moves a card. Chart colors are declared once per theme. */
+/* The overview reads top to bottom as one story: who this bootnode is and
+   whether it does its job (hero), the headline numbers (strip), each layer's
+   pool from verdict to raw counts, then what the service did. It is laid out
+   with CSS grid so that a refresh, which only changes text, never moves a
+   block. Chart colors are declared once per theme. */
 .ov-page {
     --ov-series-1: #257de0;
     --ov-series-2: #f47230;
     --ov-series-3: #00b894;
-    --ov-gap: 0.75rem;
+    --ov-ok: #1f9d63;
+    --ov-warn: #c98a00;
+    --ov-bad: #d6453d;
+    --ov-idle: var(--bs-secondary-color);
+    --ov-gap: 0.85rem;
+    --ov-pad: 1rem;
+    --ov-line: var(--bs-border-color-translucent);
+    padding-bottom: 2rem;
+    font-size: 0.84rem;
     font-variant-numeric: tabular-nums;
 }
-
 [data-bs-theme="dark"] .ov-page {
-    --ov-series-1: #338ced;
+    --ov-series-1: #3d93f0;
     --ov-series-2: #e76624;
     --ov-series-3: #00a888;
+    --ov-ok: #35c483;
+    --ov-warn: #e3ab2c;
+    --ov-bad: #f0645c;
 }
-
 /* Hidden until Knockout has rendered the page */
 .ov-unbound > * {
     visibility: hidden;
 }
-
 .ov-help {
     cursor: help;
-    text-decoration: underline dotted var(--bs-border-color);
-    text-underline-offset: 0.2em;
 }
-
 /* html/template strips comments, so Knockout's containerless bindings are not
    available; a wrapper that generates no box stands in for them. */
 .ov-contents {
     display: contents;
 }
-
 .ov-mono {
     font-family: var(--bs-font-monospace);
     font-size: 0.95em;
 }
-
 .ov-muted {
     color: var(--bs-tertiary-color);
 }
-
 .ov-warn {
-    color: var(--bs-warning-text-emphasis);
+    color: var(--ov-warn);
 }
-
 .ov-bad {
-    color: var(--bs-danger-text-emphasis);
+    color: var(--ov-bad);
     font-weight: 600;
 }
-
-.ov-card-header {
+.ov-eyebrow {
     display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 0.9rem;
-    font-weight: 600;
+    align-items: baseline;
+    gap: 0.45rem;
+    margin: 0 0 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--bs-secondary-color);
+}
+.ov-eyebrow small {
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: none;
+    color: var(--bs-tertiary-color);
 }
 
 /* ---- header chips ---- */
-
 .ov-chips {
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
 }
-
 .ov-chip {
     display: inline-flex;
     gap: 0.35rem;
-    padding: 0.1rem 0.55rem;
-    font-size: 0.8rem;
+    padding: 0.1rem 0.6rem;
+    font-size: 0.78rem;
     white-space: nowrap;
     border: 1px solid var(--bs-border-color);
     border-radius: 999px;
-    background-color: var(--bs-tertiary-bg);
     cursor: help;
 }
-
 .ov-chip-key {
     color: var(--bs-secondary-color);
 }
 
-/* ---- identities ---- */
-
-.ov-identities,
-.ov-layers {
+/* ---- 1. hero: records on the left, health on the right ---- */
+.ov-hero {
     display: grid;
-    gap: var(--ov-gap);
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 24rem);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.9rem;
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--ov-series-1) 17%, transparent), transparent 55%),
+        var(--bs-tertiary-bg);
+    overflow: hidden;
 }
-
-.ov-identity .card-body {
-    padding: 0.75rem 0.9rem;
+.ov-hero-main {
+    display: grid;
+    gap: 1rem;
+    padding: 1.1rem 1.25rem;
+    min-width: 0;
 }
-
+.ov-hero-side {
+    padding: 1.1rem 1.25rem;
+    border-left: 1px solid var(--bs-border-color);
+    background-color: color-mix(in srgb, var(--bs-body-bg) 45%, transparent);
+}
+.ov-identity + .ov-identity {
+    padding-top: 1rem;
+    border-top: 1px solid var(--ov-line);
+}
 .ov-records {
     display: grid;
-    row-gap: 0.4rem;
+    row-gap: 0.35rem;
 }
-
 /* One line per record: the value takes the free width and is cut with an
    ellipsis instead of wrapping; the full text is copied by the button. */
 .ov-record {
     display: grid;
-    grid-template-columns: 9.5rem minmax(0, 1fr) auto auto;
+    grid-template-columns: 8.5rem minmax(0, 1fr) auto auto;
     align-items: center;
     column-gap: 0.5rem;
 }
-
 .ov-record-label {
     font-weight: 600;
-    font-size: 0.875rem;
     white-space: nowrap;
 }
-
 .ov-record-value {
-    padding: 0.3rem 0.6rem;
+    padding: 0.32rem 0.65rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: var(--bs-font-monospace);
     font-size: 0.8rem;
     border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-sm);
-    background-color: var(--bs-tertiary-bg);
+    border-radius: 0.45rem;
+    background-color: var(--bs-body-bg);
     user-select: all;
 }
-
 .ov-record-value:focus {
     outline: 2px solid var(--bs-primary);
     outline-offset: 1px;
 }
-
 .ov-record-copy {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.35rem;
-    min-width: 5.6rem;
+    min-width: 5.4rem;
     white-space: nowrap;
 }
-
 .ov-copy-done,
 .ov-copied .ov-copy-idle {
     display: none;
 }
-
 .ov-copied .ov-copy-done {
     display: inline;
 }
-
+/* The label's tooltip carries the hint; a second line per record would double
+   the height of the block that matters most. */
 .ov-record-hint {
-    grid-column: 2 / -1;
-    margin-top: -0.2rem;
-    font-size: 0.75rem;
-    color: var(--bs-secondary-color);
+    display: none;
 }
-
-/* Facts keep their natural width and wrap as whole items, so an ID is only
-   cut when it is wider than the card itself. */
 .ov-facts {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.35rem 2rem;
-    margin-top: 0.75rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--bs-border-color-translucent);
+    gap: 0.5rem 1.75rem;
+    margin-top: 0.85rem;
 }
-
 .ov-fact {
     display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
+    flex-direction: column;
     max-width: 100%;
-    font-size: 0.8rem;
+    min-width: 0;
 }
-
 .ov-fact-label {
+    font-size: 0.66rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: var(--bs-secondary-color);
     white-space: nowrap;
 }
-
 .ov-fact-value {
     display: flex;
     align-items: baseline;
-    gap: 0.3rem;
+    gap: 0.35rem;
     min-width: 0;
     font-family: var(--bs-font-monospace);
+    font-weight: 600;
 }
-
 .ov-fact-value > span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .ov-copy-icon {
     flex: none;
     color: var(--bs-tertiary-color);
     transition: color 0.15s ease;
 }
-
 .ov-copy-icon:hover {
     color: var(--bs-primary);
 }
-
 .ov-copy-icon.ov-copied {
-    color: var(--bs-success);
+    color: var(--ov-ok);
 }
 
-/* ---- headline tiles ---- */
+/* ---- health: the few things worth knowing before reading a table ---- */
+.ov-insights {
+    display: grid;
+    gap: 0.7rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.ov-insights li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 0.6rem;
+    align-items: baseline;
+}
+.ov-insights b {
+    display: block;
+    font-weight: 600;
+}
+.ov-insights span {
+    color: var(--bs-secondary-color);
+    font-size: 0.78rem;
+    line-height: 1.35;
+}
+.ov-dot {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    background-color: var(--ov-level);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ov-level) 22%, transparent);
+}
+.ov-level-ok { --ov-level: var(--ov-ok); }
+.ov-level-warn { --ov-level: var(--ov-warn); }
+.ov-level-bad { --ov-level: var(--ov-bad); }
+.ov-level-idle { --ov-level: var(--ov-idle); }
+.ov-insights .ov-level-bad b,
+.ov-insights .ov-level-warn b {
+    color: var(--ov-level);
+}
 
+/* ---- 2. headline strip: one band, cells divided by rules, no card soup ---- */
 .ov-tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
-    gap: var(--ov-gap);
+    grid-template-columns: repeat(8, minmax(0, 1fr));
     margin-top: var(--ov-gap);
+    border: 1px solid var(--bs-border-color);
+    border-radius: 0.9rem;
+    background-color: var(--bs-tertiary-bg);
+    overflow: hidden;
 }
-
 .ov-tile {
-    padding: 0.7rem 0.9rem 0.6rem;
     min-width: 0;
+    padding: 0.7rem 0.95rem 0.6rem;
+    border-right: 1px solid var(--ov-line);
+    border-bottom: 1px solid var(--ov-line);
+    margin: 0 -1px -1px 0;
 }
-
 .ov-tile-label {
-    font-size: 0.8rem;
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
     color: var(--bs-secondary-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
 .ov-tile-value {
-    font-size: 1.6rem;
+    font-size: 1.55rem;
     font-weight: 600;
     line-height: 1.25;
     white-space: nowrap;
 }
-
 .ov-tile-sub {
-    font-size: 0.75rem;
+    font-size: 0.74rem;
     color: var(--bs-secondary-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
 .ov-tile-chart-label {
-    font-size: 0.68rem;
-    color: var(--bs-tertiary-color);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    display: none;
 }
-
 .ov-spark {
     position: relative;
     height: 2.25rem;
@@ -501,61 +572,145 @@
 }
 
 .ov-meter {
-    height: 8px;
-    margin-top: 1.1rem;
-    margin-bottom: 0.95rem;
-    border-radius: 4px;
+    height: 6px;
+    margin-top: 1.15rem;
+    border-radius: 3px;
     background-color: color-mix(in srgb, var(--ov-series-1) 18%, transparent);
     overflow: hidden;
 }
-
 .ov-meter > span {
     display: block;
     height: 100%;
-    border-radius: 4px;
+    border-radius: 3px;
     background-color: var(--ov-series-1);
     transition: width 0.3s ease;
 }
-
 .ov-meter.ov-bad {
-    background-color: color-mix(in srgb, var(--bs-danger) 22%, transparent);
+    background-color: color-mix(in srgb, var(--ov-bad) 22%, transparent);
 }
 
-/* ---- layers and panels ---- */
-
+/* ---- 3. layers ---- */
 .ov-layers {
+    display: grid;
+    gap: var(--ov-gap);
+    grid-template-columns: minmax(0, 1fr);
     margin-top: var(--ov-gap);
 }
-
-.ov-layer .card-body,
-.ov-panel .card-body {
-    padding: 0.75rem 0.9rem;
+.ov-layer,
+.ov-panel {
+    border-radius: 0.9rem;
+    background-color: var(--bs-tertiary-bg);
+    overflow: hidden;
 }
-
+.ov-layer-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem var(--ov-pad);
+    border-bottom: 1px solid var(--ov-line);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--ov-series-1) 10%, transparent), transparent 45%);
+}
+.ov-layer-head h2 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.ov-verdict {
+    padding: 0.05rem 0.6rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    border-radius: 999px;
+    color: var(--ov-level);
+    border: 1px solid color-mix(in srgb, var(--ov-level) 55%, transparent);
+    background-color: color-mix(in srgb, var(--ov-level) 14%, transparent);
+}
+.ov-verdict-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bs-secondary-color);
+}
+/* Funnel on the left, what the pool is made of on the right */
+.ov-layer-top {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 1.5rem;
+    padding: 0.85rem var(--ov-pad);
+    border-bottom: 1px solid var(--ov-line);
+}
+.ov-funnel {
+    display: grid;
+    row-gap: 0.3rem;
+    align-content: start;
+}
+.ov-step {
+    display: grid;
+    grid-template-columns: 8.2rem minmax(2rem, 1fr) 2.6rem;
+    align-items: center;
+    column-gap: 0.6rem;
+}
+.ov-step-label {
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.ov-step-track {
+    height: 0.85rem;
+    border-radius: 0.25rem;
+    background-color: color-mix(in srgb, var(--ov-series-1) 12%, transparent);
+}
+.ov-step-track > span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 0.25rem;
+    background-color: var(--ov-series-1);
+    transition: width 0.3s ease;
+}
+.ov-step:nth-child(n+3) .ov-step-track > span { opacity: 0.85; }
+.ov-step:nth-child(n+5) .ov-step-track > span { opacity: 0.7; }
+.ov-step b {
+    text-align: right;
+    font-weight: 600;
+}
+.ov-comp {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.25rem;
+    align-content: start;
+}
+.ov-comp-col {
+    min-width: 0;
+}
 .ov-sections {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
-    gap: 1rem 1.75rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 1.5rem;
+    padding: 0.75rem var(--ov-pad) 0.85rem;
 }
-
+/* What happened since start sits on a quieter ground than the current state */
+.ov-sections-activity {
+    border-top: 1px solid var(--ov-line);
+    background-color: color-mix(in srgb, var(--bs-body-bg) 40%, transparent);
+}
 .ov-section {
     min-width: 0;
 }
-
 .ov-section-title {
     display: flex;
     align-items: baseline;
     gap: 0.5rem;
-    margin-bottom: 0.35rem;
-    padding-bottom: 0.3rem;
-    font-size: 0.75rem;
-    font-weight: 600;
+    margin: 0 0 0.3rem;
+    font-size: 0.68rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.08em;
     color: var(--bs-secondary-color);
-    border-bottom: 1px solid var(--bs-border-color);
 }
-
 .ov-section-title small {
     margin-left: auto;
     font-weight: 400;
@@ -563,20 +718,19 @@
     letter-spacing: 0;
     color: var(--bs-tertiary-color);
 }
-
+/* Rows carry no rules: with this many of them, lines add more noise than
+   order. Sub-rows are indented and quieter instead. */
 .ov-row {
     display: flex;
     align-items: baseline;
     gap: 0.75rem;
-    padding: 0.14rem 0;
-    font-size: 0.82rem;
-    border-bottom: 1px solid var(--bs-border-color-translucent);
+    margin: 0 -0.35rem;
+    padding: 0.13rem 0.35rem;
+    border-radius: 0.25rem;
 }
-
-.ov-row:last-child {
-    border-bottom: 0;
+.ov-row:hover {
+    background-color: color-mix(in srgb, var(--ov-series-1) 9%, transparent);
 }
-
 .ov-row-label {
     flex: 1 1 auto;
     min-width: 0;
@@ -584,12 +738,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .ov-row-sub .ov-row-label {
-    padding-left: 0.9rem;
+    padding-left: 0.85rem;
     color: var(--bs-secondary-color);
 }
-
+.ov-row-sub .ov-row-value {
+    font-weight: 400;
+}
 .ov-row-value {
     flex: 0 1 auto;
     min-width: 0;
@@ -597,109 +752,93 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     text-align: right;
-    font-weight: 500;
+    font-weight: 600;
 }
-
-/* Panels with one value column per protocol */
 .ov-row-head {
-    font-size: 0.7rem;
+    font-size: 0.66rem;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.06em;
     color: var(--bs-secondary-color);
 }
-
-.ov-panel-serving .ov-row-value {
-    flex: 0 0 9.5rem;
+.ov-row-head:hover {
+    background: none;
 }
-
 .ov-dist-title {
-    display: inline-block;
-    margin-top: 0.5rem;
-    margin-bottom: 0.2rem;
-    font-size: 0.75rem;
+    display: block;
+    margin-bottom: 0.35rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--bs-secondary-color);
 }
-
-.ov-dist-title:first-of-type {
-    margin-top: 0;
-}
-
-/* Parts of one whole: 2px surface gap between the fills */
 .ov-segments {
     display: flex;
     gap: 2px;
-    height: 8px;
-    border-radius: 4px;
+    height: 0.6rem;
+    border-radius: 0.3rem;
     overflow: hidden;
     background-color: var(--bs-secondary-bg);
 }
-
 .ov-segments > span {
     min-width: 0;
     transition: width 0.3s ease;
 }
-
 .ov-slot-1 { background-color: var(--ov-series-1); }
 .ov-slot-2 { background-color: var(--ov-series-2); }
 .ov-slot-3 { background-color: var(--ov-series-3); }
-
+.ov-slot-ok { background-color: var(--ov-ok); }
+.ov-slot-warn { background-color: var(--ov-warn); }
+.ov-slot-bad { background-color: var(--ov-bad); }
+.ov-slot-idle { background-color: var(--bs-secondary-color); opacity: 0.45; }
 .ov-legend {
     display: flex;
     flex-wrap: wrap;
     gap: 0.1rem 0.9rem;
-    margin-top: 0.3rem;
-    font-size: 0.75rem;
+    margin-top: 0.35rem;
+    font-size: 0.76rem;
 }
-
 .ov-legend > span {
     white-space: nowrap;
 }
-
 .ov-legend i {
     display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
+    width: 0.55rem;
+    height: 0.55rem;
     margin-right: 0.3rem;
     border-radius: 2px;
 }
-
 .ov-bars {
     display: grid;
     row-gap: 0.15rem;
 }
-
 .ov-bar {
     display: grid;
-    grid-template-columns: minmax(0, 9rem) minmax(2rem, 1fr) 3.2rem;
+    grid-template-columns: minmax(0, 8rem) minmax(1.5rem, 1fr) 2.4rem;
     align-items: center;
-    column-gap: 0.6rem;
+    column-gap: 0.5rem;
     font-size: 0.78rem;
 }
-
 .ov-bar-label {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .ov-bar-label em {
     margin-left: 0.35rem;
     padding: 0 0.3rem;
     font-family: var(--bs-font-sans-serif);
-    font-size: 0.65rem;
+    font-size: 0.64rem;
     font-style: normal;
-    border: 1px solid var(--bs-success-border-subtle);
     border-radius: 0.25rem;
-    color: var(--bs-success-text-emphasis);
-    background-color: var(--bs-success-bg-subtle);
+    color: var(--ov-ok);
+    border: 1px solid color-mix(in srgb, var(--ov-ok) 50%, transparent);
 }
-
 .ov-bar-track {
-    height: 6px;
+    height: 5px;
     border-radius: 3px;
     background-color: var(--bs-secondary-bg);
 }
-
 .ov-bar-track > span {
     display: block;
     height: 100%;
@@ -708,99 +847,146 @@
     background-color: var(--ov-series-1);
     transition: width 0.3s ease;
 }
-
 .ov-bar-count {
     text-align: right;
-    font-weight: 500;
+    font-weight: 600;
 }
-
 .ov-empty {
-    font-size: 0.75rem;
+    font-size: 0.76rem;
     color: var(--bs-tertiary-color);
 }
-
+/* The fork schedule is always open: which fork is live and when the next
+   one lands decides who this bootnode accepts. */
 .ov-schedule {
-    margin-top: 0.9rem;
-    padding-top: 0.6rem;
-    border-top: 1px solid var(--bs-border-color-translucent);
-    font-size: 0.8rem;
+    padding: 0.75rem var(--ov-pad) 0.6rem;
+    border-top: 1px solid var(--ov-line);
 }
-
-.ov-schedule summary {
-    font-weight: 600;
-    color: var(--bs-secondary-color);
-    cursor: pointer;
-}
-
 .ov-table {
-    margin-top: 0.4rem;
+    margin-top: 0;
     font-size: 0.8rem;
     white-space: nowrap;
+    --bs-table-bg: transparent;
 }
-
 .ov-table th {
-    font-size: 0.7rem;
-    font-weight: 600;
+    font-size: 0.66rem;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.06em;
     color: var(--bs-secondary-color);
 }
-
 .ov-table tr.ov-current td {
     font-weight: 600;
 }
 
-.ov-panels {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr));
-    gap: var(--ov-gap);
+/* ---- 4. service: how lookups were answered first, then the machinery.
+   Panels differ a lot in height, so they flow into columns instead of
+   sitting in a grid that would leave holes. ---- */
+.ov-service {
+    columns: 3;
+    column-gap: var(--ov-gap);
     margin-top: var(--ov-gap);
-    align-items: start;
+}
+.ov-panel {
+    break-inside: avoid;
+    margin-bottom: var(--ov-gap);
+    padding: 0.8rem var(--ov-pad) 0.9rem;
+}
+.ov-panel-serving {
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--ov-series-1) 10%, transparent), transparent 50%),
+        var(--bs-tertiary-bg);
+}
+.ov-outcome {
+    height: 0.9rem;
+    margin-top: 0.15rem;
+}
+/* The bar already says how lookups ended; the table below gives the counts */
+.ov-panel-table {
+    margin-top: 0.8rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--ov-line);
+}
+.ov-panel-table .ov-section-title {
+    display: none;
+}
+.ov-panel-serving .ov-row-value {
+    flex: 0 0 7.5rem;
 }
 
-@media (min-width: 992px) {
-    .ov-identities-two,
+@media (min-width: 2200px) {
+    .ov-service {
+        columns: 4;
+    }
+}
+@media (min-width: 1200px) {
     .ov-layers-two {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-
-    .ov-panel-serving {
-        grid-column: span 2;
+    /* Side by side, the two cards share their row tracks, so the same block
+       starts at the same height in both and the eye can compare across. */
+    .ov-layers-two .ov-layer {
+        display: grid;
+        grid-template-rows: subgrid;
+        grid-row: span 5;
+        row-gap: 0;
     }
 }
-
-/* Keep the tiles in full rows instead of leaving a short last one */
 @media (max-width: 1699.98px) {
     .ov-tiles {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+    .ov-layer-top {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.9rem;
+    }
 }
-
-@media (max-width: 991.98px) {
+@media (max-width: 1199.98px) {
+    .ov-hero {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .ov-hero-side {
+        border-left: 0;
+        border-top: 1px solid var(--bs-border-color);
+    }
+    .ov-insights {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .ov-service {
+        columns: 2;
+    }
+}
+@media (max-width: 767.98px) {
     .ov-tiles {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-}
-
-@media (max-width: 767.98px) {
-    /* Label above, value and buttons below */
+    .ov-sections,
+    .ov-comp,
+    .ov-insights {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 0.9rem;
+    }
+    .ov-service {
+        columns: 1;
+    }
+    .ov-layer-head {
+        flex-wrap: wrap;
+    }
+    .ov-verdict-text {
+        flex-basis: 100%;
+        white-space: normal;
+    }
     .ov-record {
         grid-template-columns: minmax(0, 1fr) auto auto;
     }
-
-    .ov-record-label,
-    .ov-record-hint {
+    .ov-record-label {
         grid-column: 1 / -1;
     }
-
     .ov-record-copy {
         min-width: 0;
     }
-
     .ov-record-copy span {
         display: none !important;
     }
-
     .ov-panel-serving .ov-row-value {
         flex-basis: 5.5rem;
     }
