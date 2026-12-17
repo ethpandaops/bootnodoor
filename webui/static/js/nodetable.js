@@ -188,8 +188,10 @@ window.NodeTable = (function () {
 
     self.NodeID = data.NodeID || '';
     self.PeerID = data.PeerID || '';
-    self.ID = layer === 'el' ? self.NodeID : self.PeerID;
-    self.IDShort = shorten(self.ID, 8, 6);
+    // Both layers identify nodes by peer ID. Every secp256k1 peer ID starts
+    // with the same "16Uiu2HA" prefix, so the tail carries the information.
+    self.ID = self.PeerID || self.NodeID;
+    self.IDShort = shorten(self.ID, 6, 12);
     self.IDTitle = 'Node ID: ' + self.NodeID + '\nPeer ID: ' + self.PeerID;
 
     self.IsAlive = !!data.IsAlive;

@@ -262,7 +262,7 @@ func TestNodeListPageRenders(t *testing.T) {
 		{
 			layer:   "el",
 			handler: fh.ELNodes,
-			want:    []string{"Execution Layer (EL) Nodes", ">Node ID<", ">Caps<", ">Disc<", `"Layer":"el"`},
+			want:    []string{"Execution Layer (EL) Nodes", ">Peer ID<", ">Caps<", ">Disc<", `"Layer":"el"`},
 			absent:  []string{">QUIC<", ">CGC<"},
 		},
 		{

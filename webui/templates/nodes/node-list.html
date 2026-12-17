@@ -62,11 +62,7 @@
           <table class="table table-sm table-hover nl-table">
             <thead>
               <tr>
-                {{ if $el }}
-                <th class="nl-sticky" data-sort="id" title="Node ID (keccak256 of the public key)">Node ID</th>
-                {{ else }}
-                <th class="nl-sticky" data-sort="id" title="libp2p peer ID">Peer ID</th>
-                {{ end }}
+                <th class="nl-sticky" data-sort="id" title="libp2p peer ID; hover for the hex node ID, or copy either with the icons">Peer ID</th>
                 <th data-sort="ip4" title="Advertised IPv4 address and discovery (UDP) port">IPv4</th>
                 <th data-sort="ip6" title="Advertised IPv6 address and discovery (UDP) port">IPv6</th>
                 <th data-sort="tcp" title="Advertised TCP port (IPv4 / IPv6 if they differ)">TCP</th>
@@ -99,7 +95,8 @@
               <tr data-bind="css: { 'nl-dead': !IsAlive }">
                 <td class="nl-sticky">
                   <span class="nl-mono" data-bind="text: IDShort, attr: { title: IDTitle }"></span>
-                  <i class="fa fa-copy nl-copy" role="button" title="Copy ID" data-bind="attr: { 'data-copy': ID }"></i>
+                  <i class="fa fa-copy nl-copy" role="button" title="Copy peer ID" data-bind="visible: PeerID, attr: { 'data-copy': PeerID }"></i>
+                  <i class="fa fa-hashtag nl-copy" role="button" title="Copy node ID (hex)" data-bind="visible: NodeID, attr: { 'data-copy': NodeID }"></i>
                 </td>
                 <td data-bind="with: V4">
                   <i class="fa fa-plug nl-dial" data-bind="css: { 'nl-hidden': !dial }, attr: { title: dialTitle }"></i>
