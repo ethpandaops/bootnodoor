@@ -1,980 +1,809 @@
 {{ define "page" }}
-  <div class="container mt-2">
-    <h3 class="py-2">Bootnode Overview</h3>
-
-    <!-- ENR Header Section -->
-    {{ if .SeparateIdentities }}
-    {{ if .ELLocalENR }}
-    <div class="card mt-3">
-      <div class="card-body">
-        <h5 class="card-title">Execution Layer (EL) ENR</h5>
-        <p class="text-muted mb-3">Share these with EL peers. The EL identity uses its own node key.</p>
-        <label class="text-muted small">ENR</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .ELLocalENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .ELLocalENR }}" data-bs-toggle="tooltip" title="Copy ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ if .ELLocalEnode }}
-        <label class="text-muted small mt-2">Enode — enode:// URL for EL clients</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .ELLocalEnode }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .ELLocalEnode }}" data-bs-toggle="tooltip" title="Copy Enode to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
-        {{ if .ELGenericENR }}
-        <label class="text-muted small mt-2">Generic ENR — for static bootnode lists (no fork filter)</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .ELGenericENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .ELGenericENR }}" data-bs-toggle="tooltip" title="Copy generic ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
+  <div class="container-fluid page-wide ov-page ov-unbound mt-2" id="overview">
+    <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-2 py-2">
+      <h3 class="mb-0">Bootnode Overview</h3>
+      <span class="badge rounded-pill" data-bind="text: statusText, css: running() ? 'text-bg-success' : 'text-bg-secondary'"></span>
+      <div class="ov-chips" data-bind="foreach: chips">
+        <span class="ov-chip" data-bind="attr: { title: tip }"><span class="ov-chip-key" data-bind="text: k"></span><span data-bind="text: v"></span></span>
       </div>
-    </div>
-    {{ end }}
-    {{ if .CLLocalENR }}
-    <div class="card mt-3">
-      <div class="card-body">
-        <h5 class="card-title">Consensus Layer (CL) ENR</h5>
-        <p class="text-muted mb-3">Share this ENR with CL peers. The CL identity uses its own node key.</p>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .CLLocalENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .CLLocalENR }}" data-bs-toggle="tooltip" title="Copy ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ if .CLGenericENR }}
-        <label class="text-muted small mt-2">Generic ENR — for static bootnode lists (no fork filter)</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .CLGenericENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .CLGenericENR }}" data-bs-toggle="tooltip" title="Copy generic ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
-      </div>
-    </div>
-    {{ end }}
-    {{ else }}
-    {{ if .LocalENR }}
-    <div class="card mt-3">
-      <div class="card-body">
-        <h5 class="card-title">Bootnode ENR</h5>
-        <p class="text-muted mb-3">Share the discoverable ENR with peers; commit the generic ENR (no fork filter) to static bootnode lists.</p>
-        <label class="text-muted small">Discoverable (fork-filtered)</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .LocalENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .LocalENR }}" data-bs-toggle="tooltip" title="Copy ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ if .ELLayerENR }}
-        <label class="text-muted small mt-2">EL clients (eth only)</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .ELLayerENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .ELLayerENR }}" data-bs-toggle="tooltip" title="Copy EL ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
-        {{ if .CLLayerENR }}
-        <label class="text-muted small mt-2">CL clients (eth2 only)</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .CLLayerENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .CLLayerENR }}" data-bs-toggle="tooltip" title="Copy CL ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
-        {{ if .GenericENR }}
-        <label class="text-muted small mt-2">Generic — for static bootnode lists</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .GenericENR }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .GenericENR }}" data-bs-toggle="tooltip" title="Copy generic ENR to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
-      </div>
-    </div>
-    {{ end }}
-
-    <!-- Enode Section -->
-    {{ if .LocalEnode }}
-    <div class="card mt-3">
-      <div class="card-body">
-        <h5 class="card-title">Bootnode Enode</h5>
-        <p class="text-muted mb-3">Enode URL derived from ENR for Execution Layer (EL) nodes.</p>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .LocalEnode }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .LocalEnode }}" data-bs-toggle="tooltip" title="Copy Enode to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-      </div>
-    </div>
-    {{ end }}
-    {{ end }}
-
-    <!-- Peer ID Section -->
-    <div class="card mt-3">
-      <div class="card-body">
-        <h5 class="card-title">Peer ID</h5>
-        {{ if .SeparateIdentities }}
-        <label class="text-muted small">Execution Layer (EL)</label>
-        <div class="input-group mb-2">
-          <input type="text" class="form-control font-monospace" value="{{ .ELPeerID }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .ELPeerID }}" data-bs-toggle="tooltip" title="Copy EL Peer ID to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        <label class="text-muted small">Consensus Layer (CL)</label>
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .CLPeerID }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .CLPeerID }}" data-bs-toggle="tooltip" title="Copy CL Peer ID to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ else }}
-        <div class="input-group">
-          <input type="text" class="form-control font-monospace" value="{{ .PeerID }}" readonly>
-          <button class="btn btn-outline-secondary" type="button" data-clipboard-text="{{ .PeerID }}" data-bs-toggle="tooltip" title="Copy Peer ID to clipboard">
-            <i class="fa fa-copy"></i>
-          </button>
-        </div>
-        {{ end }}
-      </div>
+      <small class="ms-auto text-nowrap" data-bind="text: updatedText, css: stale() ? 'text-danger' : 'text-muted'"></small>
     </div>
 
-    <!-- Stats Cards Grid -->
-    <div class="row mt-3">
-      <!-- Node Status Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Node Status</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Status</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success" data-stat="status">{{ .Status }}</span></td>
-                </tr>
-                {{ if .NetworkName }}
-                <tr>
-                  <td class="text-muted">Network</td>
-                  <td class="text-end"><strong data-stat="network">{{ .NetworkName }}</strong></td>
-                </tr>
-                {{ end }}
-                <tr>
-                  <td class="text-muted">Uptime</td>
-                  <td class="text-end" data-stat="uptime">{{ formatTimeDiff .StartTime }}</td>
-                </tr>
-                {{ if .SeparateIdentities }}
-                <tr>
-                  <td class="text-muted">Bind Address (EL)</td>
-                  <td class="text-end"><code style="font-size: 0.85em;">{{ .ELBindAddress }}</code></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Bind Address (CL)</td>
-                  <td class="text-end"><code style="font-size: 0.85em;">{{ .CLBindAddress }}</code></td>
-                </tr>
-                {{ else }}
-                <tr>
-                  <td class="text-muted">Bind Address</td>
-                  <td class="text-end"><code style="font-size: 0.85em;" data-stat="bind-address">{{ .BindAddress }}</code></td>
-                </tr>
-                {{ end }}
-                {{ if .SeparateIdentities }}
-                <tr>
-                  <td class="text-muted">
-                    ENR Seq (EL)
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="ENR Sequence Number"
-                       data-bs-content="The sequence number of this node's Ethereum Node Record (ENR). This number increments each time the ENR is updated with new information."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-info">{{ .ELLocalENRSeq }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">ENR Seq (CL)</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-info">{{ .CLLocalENRSeq }}</span></td>
-                </tr>
-                {{ else if .LocalENR }}
-                <tr>
-                  <td class="text-muted">
-                    ENR Seq
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="ENR Sequence Number"
-                       data-bs-content="The sequence number of this node's Ethereum Node Record (ENR). This number increments each time the ENR is updated with new information."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-info" data-stat="enr-seq">{{ .LocalENRSeq }}</span></td>
-                </tr>
-                {{ end }}
-              </tbody>
-            </table>
-          </div>
+    <!-- Identities: the records to hand out -->
+    <div class="ov-identities" data-bind="foreach: identities, css: { 'ov-identities-two': identities().length > 1 }">
+      <section class="card ov-identity">
+        <div class="card-header ov-card-header">
+          <i class="fa fa-fingerprint text-muted"></i>
+          <span data-bind="text: title"></span>
         </div>
-      </div>
-
-      <!-- EL Routing Table Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">
-              Execution Layer (EL) Nodes
-              <a href="/el-nodes" class="btn btn-sm btn-outline-primary float-end" style="padding: 0.1rem 0.4rem; font-size: 0.75rem;">View</a>
-            </h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Total Nodes</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-primary fs-6" data-stat="el-total-nodes">{{ .ELTotalNodes }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Active Nodes
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Active EL Nodes"
-                       data-bs-content="Execution Layer nodes actively monitored and shared with clients. These nodes are pinged regularly and rotated periodically based on performance scores."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success fs-6" data-stat="el-active-nodes">{{ .ELActiveNodes }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Inactive Nodes
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Inactive EL Nodes"
-                       data-bs-content="EL nodes stored in the database but not actively monitored. These nodes are periodically rotated into the active pool."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-secondary fs-6" data-stat="el-inactive-nodes">{{ .ELTableStats.InactiveNodes }}</span></td>
-                </tr>
-              </tbody>
-            </table>
+        <div class="card-body">
+          <div class="ov-records" data-bind="foreach: records">
+            <div class="ov-record">
+              <span class="ov-record-label ov-help" data-bind="text: label, attr: { title: hint }"></span>
+              <span class="ov-record-value" tabindex="0" data-bind="text: value, attr: { title: value }"></span>
+              <button type="button" class="btn btn-sm btn-primary ov-record-copy" data-bind="attr: { 'data-copy': value, 'aria-label': 'Copy ' + label }">
+                <i class="fa fa-copy ov-copy-idle"></i><i class="fa fa-check ov-copy-done"></i><span class="ov-copy-idle">Copy</span><span class="ov-copy-done">Copied</span>
+              </button>
+              <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" title="Open as plain text (for scripts: curl this URL)" data-bind="attr: { href: path, 'aria-label': label + ' as plain text' }">
+                <i class="fa fa-arrow-up-right-from-square"></i>
+              </a>
+              <span class="ov-record-hint" data-bind="text: hint"></span>
+            </div>
           </div>
-        </div>
-      </div>
-
-      <!-- CL Routing Table Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">
-              Consensus Layer (CL) Nodes
-              <a href="/cl-nodes" class="btn btn-sm btn-outline-primary float-end" style="padding: 0.1rem 0.4rem; font-size: 0.75rem;">View</a>
-            </h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Total Nodes</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-primary fs-6" data-stat="cl-total-nodes">{{ .CLTotalNodes }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Active Nodes
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Active CL Nodes"
-                       data-bs-content="Consensus Layer nodes actively monitored and shared with clients. These nodes are pinged regularly and rotated periodically based on performance scores."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success fs-6" data-stat="cl-active-nodes">{{ .CLActiveNodes }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Inactive Nodes
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Inactive CL Nodes"
-                       data-bs-content="CL nodes stored in the database but not actively monitored. These nodes are periodically rotated into the active pool."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-secondary fs-6" data-stat="cl-inactive-nodes">{{ .CLTableStats.InactiveNodes }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Discovery Stats Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Discovery</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Lookups Started</td>
-                  <td class="text-end" data-stat="lookups-started">{{ .LookupsStarted }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Lookups Completed</td>
-                  <td class="text-end" data-stat="lookups-completed">{{ .LookupsCompleted }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Lookups Failed</td>
-                  <td class="text-end" data-stat="lookups-failed">{{ .LookupsFailed }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Ping Stats Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Ping Statistics</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Pings Sent</td>
-                  <td class="text-end" data-stat="pings-sent">{{ .PingsSent }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Pongs Received</td>
-                  <td class="text-end" data-stat="pongs-received">{{ .PongsReceived }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Success Rate</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success" data-stat="ping-success-rate">{{ printf "%.1f" .PingSuccessRate }}%</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Sessions & Protocol Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Sessions & Protocol</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">
-                    Active Sessions
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Active Sessions"
-                       data-bs-content="Number of currently active encrypted sessions with peer nodes. Each session has established encryption keys and can send/receive encrypted messages."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success fs-6" data-stat="sessions-active">{{ .SessionsActive }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Total Sessions</td>
-                  <td class="text-end" data-stat="sessions-total">{{ .SessionsTotal }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Pending Handshakes
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Pending Handshakes"
-                       data-bs-content="Messages waiting for handshake completion. After receiving a WHOAREYOU challenge, the node performs a handshake to establish session keys before sending the actual message."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-warning" data-stat="pending-handshakes">{{ .PendingHandshakes }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Pending Challenges
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Pending Challenges"
-                       data-bs-content="WHOAREYOU challenges sent to peers waiting for handshake responses. These challenges initiate the cryptographic handshake process to establish encrypted sessions."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-info" data-stat="pending-challenges">{{ .PendingChallenges }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Packet Stats Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Packet Statistics</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Packets Received</td>
-                  <td class="text-end" data-stat="packets-received">{{ .PacketsReceived }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Packets Sent</td>
-                  <td class="text-end" data-stat="packets-sent">{{ .PacketsSent }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">FINDNODE Received</td>
-                  <td class="text-end" data-stat="findnode-received">{{ .FindNodeReceived }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Other Protocol</td>
-                  <td class="text-end" data-stat="wrong-protocol-packets">{{ .WrongProtocolPackets }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Invalid Packets</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-danger" data-stat="invalid-packets">{{ .InvalidPackets }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Filtered Responses</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-warning" data-stat="filtered-responses">{{ .FilteredResponses }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Database Stats Card -->
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Database & Queue</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">
-                    Queue Size
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Pending Updates"
-                       data-bs-content="Number of pending node updates waiting to be written to the database. Updates are batched for efficiency."></i>
-                  </td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-info" data-stat="db-queue-size">{{ .DBQueueSize }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Processed Updates</td>
-                  <td class="text-end" data-stat="db-processed-updates">{{ .DBProcessedUpdates }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">
-                    Merged Updates
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Merged Updates"
-                       data-bs-content="Number of updates that were merged with existing pending updates for the same node to reduce database writes."></i>
-                  </td>
-                  <td class="text-end" data-stat="db-merged-updates">{{ .DBMergedUpdates }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Transactions</td>
-                  <td class="text-end" data-stat="db-transactions">{{ .DBTransactions }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Total Queries</td>
-                  <td class="text-end" data-stat="db-total-queries">{{ .DBTotalQueries }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Open Connections</td>
-                  <td class="text-end" data-stat="db-open-connections">{{ .DBOpenConnections }}</td>
-                </tr>
-                {{ if gt .DBFailedUpdates 0 }}
-                <tr>
-                  <td class="text-muted">Failed Updates</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-danger" data-stat="db-failed-updates">{{ .DBFailedUpdates }}</span></td>
-                </tr>
-                {{ end }}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- Fork Info Card -->
-      {{ if .CurrentDigest }}
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">CL Fork Info</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Current Fork</td>
-                  <td class="text-end" data-stat="current-fork">{{ .CurrentFork }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Current Digest</td>
-                  <td class="text-end">
-                    <code style="font-size: 0.85em;">{{ .CurrentDigest }}</code>
-                    <i class="fa fa-copy text-muted ms-1" style="font-size: 0.9em;" role="button" data-bs-toggle="tooltip" title="Copy to clipboard" data-clipboard-text="{{ .CurrentDigest }}"></i>
-                  </td>
-                </tr>
-                {{ if .PreviousDigest }}
-                <tr>
-                  <td class="text-muted">
-                    Previous Digest
-                    <i class="fa fa-info-circle text-muted"
-                       style="font-size: 0.8em;"
-                       role="button"
-                       data-bs-toggle="popover"
-                       data-bs-trigger="hover focus"
-                       data-bs-placement="right"
-                       data-bs-html="true"
-                       data-bs-title="Previous Fork"
-                       data-bs-content="Fork: <strong>{{ .PreviousFork }}</strong><br>This was the active fork before the current one."></i>
-                  </td>
-                  <td class="text-end">
-                    <code style="font-size: 0.85em;" data-stat="previous-digest">{{ .PreviousDigest }}</code>
-                    <i class="fa fa-copy text-muted ms-1" style="font-size: 0.9em;" role="button" data-bs-toggle="tooltip" title="Copy to clipboard" data-clipboard-text="{{ .PreviousDigest }}"></i>
-                  </td>
-                </tr>
-                {{ end }}
-                {{ if .GenesisDigest }}
-                <tr>
-                  <td class="text-muted">Genesis Digest</td>
-                  <td class="text-end">
-                    <code style="font-size: 0.85em;" data-stat="genesis-digest">{{ .GenesisDigest }}</code>
-                    <i class="fa fa-copy text-muted ms-1" style="font-size: 0.9em;" role="button" data-bs-toggle="tooltip" title="Copy to clipboard" data-clipboard-text="{{ .GenesisDigest }}"></i>
-                  </td>
-                </tr>
-                {{ end }}
-                <tr>
-                  <td class="text-muted">Grace Period</td>
-                  <td class="text-end" data-stat="grace-period">{{ .GracePeriod }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      {{ end }}
-
-      <!-- Fork Filter Stats Card -->
-      {{ if .FilterTotalChecks }}
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Fork Filter</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Total Checks</td>
-                  <td class="text-end" data-stat="filter-total-checks">{{ .FilterTotalChecks }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Accepted (Current)</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success" data-stat="filter-accepted-current">{{ .FilterAcceptedCurrent }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Accepted (Old)</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-warning" data-stat="filter-accepted-old">{{ .FilterAcceptedOld }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Rejected (Invalid)</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-danger" data-stat="filter-rejected-invalid">{{ .FilterRejectedInvalid }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Accepted (Historical)</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-secondary" data-stat="filter-accepted-historical">{{ .FilterAcceptedHistorical }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      {{ end }}
-
-      <!-- EL Fork ID Admission Card -->
-      {{ if .ELFilterTotalChecks }}
-      <div class="col-12 col-md-6 col-lg-4 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">EL Fork ID Admission</h6>
-            <table class="table table-sm mb-0">
-              <tbody>
-                <tr>
-                  <td class="text-muted">Total Checks</td>
-                  <td class="text-end" data-stat="el-filter-total-checks">{{ .ELFilterTotalChecks }}</td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Accepted</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-success" data-stat="el-filter-accepted">{{ .ELFilterAccepted }}</span></td>
-                </tr>
-                <tr>
-                  <td class="text-muted">Rejected (Fork)</td>
-                  <td class="text-end"><span class="badge rounded-pill text-bg-danger" data-stat="el-filter-rejected">{{ .ELFilterRejected }}</span></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-      {{ end }}
-    </div>
-
-    <!-- Fork Lists Row -->
-    {{ if or .ELForks .CLForks }}
-    <div class="row mt-3">
-      <!-- EL Forks Card -->
-      {{ if .ELForks }}
-      <div class="col-12 col-lg-6 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Execution Layer (EL) Forks</h6>
-            <div class="table-responsive">
-              <table class="table table-sm mb-0">
-                <thead>
-                  <tr>
-                    <th class="text-muted" style="font-weight: 500; font-size: 0.8em;">Fork</th>
-                    <th class="text-muted" style="font-weight: 500; font-size: 0.8em;">Activation</th>
-                    <th class="text-muted text-end" style="font-weight: 500; font-size: 0.8em;">ForkID</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {{ range .ELForks }}
-                  <tr>
-                    <td>{{ .Name }}</td>
-                    <td><code style="font-size: 0.75em;">{{ .Activation }}</code></td>
-                    <td class="text-end">
-                      <code style="font-size: 0.75em;">{{ .Digest }}</code>
-                      <i class="fa fa-copy text-muted ms-1" style="font-size: 0.85em;" role="button" data-bs-toggle="tooltip" title="Copy to clipboard" data-clipboard-text="{{ .Digest }}"></i>
-                    </td>
-                  </tr>
-                  {{ end }}
-                </tbody>
-              </table>
+          <div class="ov-facts" data-bind="foreach: facts">
+            <div class="ov-fact">
+              <span class="ov-fact-label" data-bind="text: label, attr: { title: tip }, css: { 'ov-help': tip }"></span>
+              <span class="ov-fact-value" data-bind="css: cls">
+                <span data-bind="text: value, attr: { title: value }"></span>
+                <i class="fa fa-copy ov-copy-icon" role="button" title="Copy" data-bind="visible: copy, attr: { 'data-copy': copy }"></i>
+              </span>
             </div>
           </div>
         </div>
-      </div>
-      {{ end }}
+      </section>
+    </div>
 
-      <!-- CL Forks Card -->
-      {{ if .CLForks }}
-      <div class="col-12 col-lg-6 mb-3">
-        <div class="card h-100">
-          <div class="card-body">
-            <h6 class="card-title">Consensus Layer (CL) Forks</h6>
+    <!-- Headline numbers -->
+    <div class="ov-tiles" data-bind="foreach: tiles">
+      <section class="card ov-tile">
+        <div class="ov-tile-label ov-help" data-bind="text: label, attr: { title: tip }"></div>
+        <div class="ov-tile-value" data-bind="text: value, css: cls"></div>
+        <div class="ov-tile-sub" data-bind="text: sub, attr: { title: sub }"></div>
+        <div data-bind="if: hasChart">
+          <div class="ov-spark" data-bind="spark: { series: series, unit: unit, label: chartLabel }"></div>
+          <div class="ov-tile-chart-label" data-bind="text: chartLabel"></div>
+        </div>
+        <div data-bind="if: hasMeter">
+          <div class="ov-meter" data-bind="css: cls"><span data-bind="style: { width: meter }"></span></div>
+          <div class="ov-tile-chart-label">share of live nodes</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Per-layer detail -->
+    <div class="ov-layers" data-bind="foreach: layers, css: { 'ov-layers-two': layers().length > 1 }">
+      <section class="card ov-layer">
+        <div class="card-header ov-card-header">
+          <i class="fa fa-layer-group text-muted"></i>
+          <span data-bind="text: name"></span>
+          <a class="ms-auto small" data-bind="attr: { href: nodesUrl }">Node list <i class="fa fa-angle-right"></i></a>
+        </div>
+        <div class="card-body">
+          <div class="ov-sections">
+            <div class="ov-contents" data-bind="template: { name: 'ov-section', foreach: sections }"></div>
+            <div class="ov-section">
+              <h6 class="ov-section-title">Pool composition</h6>
+              <div class="ov-dist-title ov-help" title="Address families advertised by live nodes">Address families</div>
+              <div class="ov-segments" data-bind="foreach: family">
+                <span data-bind="css: slot, style: { width: width }, attr: { title: tip }"></span>
+              </div>
+              <div class="ov-legend" data-bind="foreach: family">
+                <span data-bind="attr: { title: tip }"><i data-bind="css: slot"></i><span data-bind="text: label"></span> <b data-bind="text: text"></b></span>
+              </div>
+              <div class="ov-dist-title ov-help" title="Fork field of the pool nodes' records. Nodes on a fork other than the bootnode's are either behind (and expected to update) or were admitted before a fork.">Forks</div>
+              <div class="ov-bars" data-bind="foreach: forks">
+                <div class="ov-bar" data-bind="attr: { title: tip }">
+                  <span class="ov-bar-label ov-mono"><span data-bind="text: label"></span><em data-bind="visible: mark, text: mark"></em></span>
+                  <span class="ov-bar-track"><span data-bind="style: { width: width }"></span></span>
+                  <span class="ov-bar-count" data-bind="text: text"></span>
+                </div>
+              </div>
+              <div class="ov-dist-title ov-help" title="Client names announced in the records of pool nodes (EIP-7636). Most clients do not announce one.">Clients</div>
+              <div class="ov-bars" data-bind="foreach: clients">
+                <div class="ov-bar">
+                  <span class="ov-bar-label" data-bind="text: label, attr: { title: label }"></span>
+                  <span class="ov-bar-track"><span data-bind="style: { width: width }"></span></span>
+                  <span class="ov-bar-count" data-bind="text: text"></span>
+                </div>
+              </div>
+              <div class="ov-empty" data-bind="visible: clientsEmpty">no pool node announces a client name</div>
+            </div>
+          </div>
+          <details class="ov-schedule">
+            <summary data-bind="text: scheduleTitle"></summary>
             <div class="table-responsive">
-              <table class="table table-sm mb-0">
+              <table class="table table-sm ov-table mb-0">
                 <thead>
-                  <tr>
-                    <th class="text-muted" style="font-weight: 500; font-size: 0.8em;">Fork</th>
-                    <th class="text-muted" style="font-weight: 500; font-size: 0.8em;">Epoch</th>
-                    <th class="text-muted text-end" style="font-weight: 500; font-size: 0.8em;">Digest</th>
-                  </tr>
+                  <tr><th>Fork</th><th>Fork ID / digest</th><th>Activation</th><th>Date</th><th></th></tr>
                 </thead>
-                <tbody>
-                  {{ range .CLForks }}
-                  <tr>
-                    <td>{{ .Name }}</td>
-                    <td><code style="font-size: 0.75em;">{{ .Activation }}</code></td>
-                    <td class="text-end">
-                      <code style="font-size: 0.75em;">{{ .Digest }}</code>
-                      <i class="fa fa-copy text-muted ms-1" style="font-size: 0.85em;" role="button" data-bs-toggle="tooltip" title="Copy to clipboard" data-clipboard-text="{{ .Digest }}"></i>
+                <tbody data-bind="foreach: schedule">
+                  <tr data-bind="css: { 'ov-current': state() === 'current' }">
+                    <td data-bind="text: name"></td>
+                    <td class="ov-mono"><span data-bind="text: digest"></span> <i class="fa fa-copy ov-copy-icon" role="button" title="Copy" data-bind="attr: { 'data-copy': digest }"></i></td>
+                    <td class="ov-mono" data-bind="text: activation"></td>
+                    <td data-bind="text: when"></td>
+                    <td>
+                      <span class="badge rounded-pill" data-bind="visible: state, text: state, css: state() === 'current' ? 'text-bg-success' : 'text-bg-secondary'"></span>
+                      <span class="text-muted" data-bind="text: rel"></span>
                     </td>
                   </tr>
-                  {{ end }}
                 </tbody>
               </table>
             </div>
-          </div>
+          </details>
         </div>
-      </div>
-      {{ end }}
+      </section>
     </div>
-    {{ end }}
 
-    <!-- Old Fork Digests Table (if present) -->
-    {{ if .OldDigests }}
-    <div class="card mt-3 mb-4">
-      <div class="card-body">
-        <h6 class="card-title">Old Fork Digests (Grace Period)</h6>
-        <div class="table-responsive">
-          <table class="table table-sm">
-            <thead>
-              <tr>
-                <th>Fork Digest</th>
-                <th>Remaining Time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {{ range $digest := .OldDigests }}
-              <tr>
-                <td><code>{{ $digest.Digest }}</code></td>
-                <td>{{ $digest.Remaining.Round 1000000000 }}</td>
-              </tr>
-              {{ end }}
-            </tbody>
-          </table>
-        </div>
-      </div>
+    <!-- Service-wide panels -->
+    <div class="ov-panels" data-bind="foreach: panels">
+      <section class="card ov-panel" data-bind="css: 'ov-panel-' + key">
+        <div class="card-body" data-bind="template: { name: 'ov-section', data: $data }"></div>
+      </section>
     </div>
-    {{ end }}
   </div>
+
+  <script type="text/html" id="ov-section">
+    <div class="ov-section">
+      <h6 class="ov-section-title">
+        <span data-bind="text: title"></span>
+        <small data-bind="visible: note, text: note"></small>
+      </h6>
+      <div class="ov-row ov-row-head" data-bind="visible: head">
+        <span class="ov-row-label"></span>
+        <span class="ov-contents" data-bind="foreach: head || []"><span class="ov-row-value" data-bind="text: $data"></span></span>
+      </div>
+      <div data-bind="foreach: rows">
+        <div class="ov-row" data-bind="css: { 'ov-row-sub': sub }">
+          <span class="ov-row-label" data-bind="text: label, attr: { title: tip }, css: { 'ov-help': tip }"></span>
+          <span class="ov-contents" data-bind="foreach: cells"><span class="ov-row-value" data-bind="text: t, css: cls, attr: { title: tip || t }"></span></span>
+        </div>
+      </div>
+    </div>
+  </script>
 {{ end }}
 
 {{ define "js" }}
+<script src="/js/knockout.min.js"></script>
+<script src="/js/overview.js"></script>
 <script>
-  /* Initialize Bootstrap popovers */
   document.addEventListener('DOMContentLoaded', function() {
-    var popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'));
-    var popoverList = popoverTriggerList.map(function(popoverTriggerEl) {
-      return new bootstrap.Popover(popoverTriggerEl);
+    Overview.start({
+      url: '/?ajax=1',
+      container: document.getElementById('overview'),
+      data: {{ jsonMarshal . }}
     });
-
-    /* Handle copy button/icon clicks */
-    document.querySelectorAll('[data-clipboard-text]').forEach(function(element) {
-      element.addEventListener('click', function() {
-        var text = this.getAttribute('data-clipboard-text');
-        navigator.clipboard.writeText(text).then(function() {
-          /* Update tooltip to show success */
-          var tooltip = bootstrap.Tooltip.getInstance(element);
-          if (!tooltip) {
-            tooltip = new bootstrap.Tooltip(element);
-          }
-          var originalTitle = element.getAttribute('data-bs-original-title') || element.getAttribute('title');
-          element.setAttribute('data-bs-original-title', 'Copied!');
-          tooltip.show();
-          setTimeout(function() {
-            element.setAttribute('data-bs-original-title', originalTitle);
-            tooltip.hide();
-          }, 2000);
-        });
-      });
-    });
-
-    /* Start auto-update */
-    startAutoUpdate();
   });
-
-  function formatTimeDiff(startTime) {
-    var now = new Date();
-    var start = new Date(startTime);
-    var diff = Math.floor((now - start) / 1000); /* seconds */
-    if (diff < 0) diff = 0; /* guard against client/server clock skew */
-
-    var days = Math.floor(diff / 86400);
-    var hours = Math.floor((diff % 86400) / 3600);
-    var minutes = Math.floor((diff % 3600) / 60);
-    var seconds = diff % 60;
-
-    var parts = [];
-    if (days > 0) parts.push(days + 'd');
-    if (hours > 0) parts.push(hours + 'h');
-    if (minutes > 0) parts.push(minutes + 'm');
-    if (seconds > 0 || parts.length === 0) parts.push(seconds + 's');
-
-    return parts.join(' ');
-  }
-
-  function updateValue(selector, value) {
-    var element = document.querySelector(selector);
-    if (element && element.textContent !== value) {
-      element.textContent = value;
-    }
-  }
-
-  function updateOverviewData() {
-    fetch('/?ajax=1')
-      .then(function(response) {
-        if (!response.ok) throw new Error('Network response was not ok');
-        return response.json();
-      })
-      .then(function(data) {
-        /* Update all dynamic values */
-        updateValue('[data-stat="status"]', data.Status);
-        if (data.NetworkName) updateValue('[data-stat="network"]', data.NetworkName);
-        updateValue('[data-stat="uptime"]', formatTimeDiff(data.StartTime));
-        updateValue('[data-stat="bind-address"]', data.BindAddress);
-        if (data.LocalENRSeq) updateValue('[data-stat="enr-seq"]', data.LocalENRSeq);
-
-        /* Routing table (combined) */
-        updateValue('[data-stat="table-size"]', data.TableSize);
-        updateValue('[data-stat="active-nodes"]', data.ActiveNodes);
-        updateValue('[data-stat="inactive-nodes"]', data.InactiveNodes);
-
-        /* EL table stats */
-        updateValue('[data-stat="el-total-nodes"]', data.ELTotalNodes);
-        updateValue('[data-stat="el-active-nodes"]', data.ELActiveNodes);
-        if (data.ELTableStats) {
-          updateValue('[data-stat="el-inactive-nodes"]', data.ELTableStats.InactiveNodes);
-        }
-
-        /* CL table stats */
-        updateValue('[data-stat="cl-total-nodes"]', data.CLTotalNodes);
-        updateValue('[data-stat="cl-active-nodes"]', data.CLActiveNodes);
-        if (data.CLTableStats) {
-          updateValue('[data-stat="cl-inactive-nodes"]', data.CLTableStats.InactiveNodes);
-        }
-
-        /* Discovery stats */
-        updateValue('[data-stat="lookups-started"]', data.LookupsStarted);
-        updateValue('[data-stat="lookups-completed"]', data.LookupsCompleted);
-        updateValue('[data-stat="lookups-failed"]', data.LookupsFailed);
-
-        /* Ping stats */
-        updateValue('[data-stat="pings-sent"]', data.PingsSent);
-        updateValue('[data-stat="pongs-received"]', data.PongsReceived);
-        updateValue('[data-stat="ping-success-rate"]', data.PingSuccessRate.toFixed(1) + '%');
-
-        /* Session & Protocol stats */
-        updateValue('[data-stat="sessions-active"]', data.SessionsActive);
-        updateValue('[data-stat="sessions-total"]', data.SessionsTotal);
-        updateValue('[data-stat="pending-handshakes"]', data.PendingHandshakes);
-        updateValue('[data-stat="pending-challenges"]', data.PendingChallenges);
-
-        /* Database stats */
-        updateValue('[data-stat="db-queue-size"]', data.DBQueueSize);
-        updateValue('[data-stat="db-processed-updates"]', data.DBProcessedUpdates);
-        updateValue('[data-stat="db-merged-updates"]', data.DBMergedUpdates);
-        updateValue('[data-stat="db-transactions"]', data.DBTransactions);
-        updateValue('[data-stat="db-total-queries"]', data.DBTotalQueries);
-        updateValue('[data-stat="db-open-connections"]', data.DBOpenConnections);
-        if (data.DBFailedUpdates > 0) {
-          updateValue('[data-stat="db-failed-updates"]', data.DBFailedUpdates);
-        }
-
-        /* Packet stats */
-        updateValue('[data-stat="packets-received"]', data.PacketsReceived);
-        updateValue('[data-stat="packets-sent"]', data.PacketsSent);
-        updateValue('[data-stat="findnode-received"]', data.FindNodeReceived);
-        updateValue('[data-stat="invalid-packets"]', data.InvalidPackets);
-        updateValue('[data-stat="wrong-protocol-packets"]', data.WrongProtocolPackets);
-        updateValue('[data-stat="filtered-responses"]', data.FilteredResponses);
-
-        /* Fork info (if present) */
-        if (data.CurrentFork) updateValue('[data-stat="current-fork"]', data.CurrentFork);
-        if (data.GracePeriod) updateValue('[data-stat="grace-period"]', data.GracePeriod);
-
-        /* Fork filter stats (if present) */
-        if (data.FilterTotalChecks) {
-          updateValue('[data-stat="filter-total-checks"]', data.FilterTotalChecks);
-          updateValue('[data-stat="filter-accepted-current"]', data.FilterAcceptedCurrent);
-          updateValue('[data-stat="filter-accepted-old"]', data.FilterAcceptedOld);
-          updateValue('[data-stat="filter-rejected-invalid"]', data.FilterRejectedInvalid);
-          updateValue('[data-stat="filter-accepted-historical"]', data.FilterAcceptedHistorical);
-        }
-
-        /* EL fork ID admission (independent of the CL filter above) */
-        if (data.ELFilterTotalChecks) {
-          updateValue('[data-stat="el-filter-total-checks"]', data.ELFilterTotalChecks);
-          updateValue('[data-stat="el-filter-accepted"]', data.ELFilterAccepted);
-          updateValue('[data-stat="el-filter-rejected"]', data.ELFilterRejected);
-        }
-      })
-      .catch(function(error) {
-        console.error('Error fetching overview data:', error);
-      });
-  }
-
-  function startAutoUpdate() {
-    /* Update every 10 seconds */
-    setInterval(updateOverviewData, 10000);
-  }
 </script>
 {{ end }}
 
 {{ define "css" }}
 <style>
-  /* Ensure equal height for all stat cards */
-  .stats-card {
-    height: 100%;
-  }
+/* The overview is a dashboard on the same full-width page frame as the node
+   lists. Everything is laid out with CSS grid so that a refresh, which only
+   changes text, never moves a card. Chart colors are declared once per theme. */
+.ov-page {
+    --ov-series-1: #257de0;
+    --ov-series-2: #f47230;
+    --ov-series-3: #00b894;
+    --ov-gap: 0.75rem;
+    font-variant-numeric: tabular-nums;
+}
 
-  /* Make the input groups look better - light mode */
-  .input-group .form-control {
-    background-color: var(--bs-secondary-bg);
-    border-color: var(--bs-border-color);
-    color: var(--bs-body-color);
-  }
+[data-bs-theme="dark"] .ov-page {
+    --ov-series-1: #338ced;
+    --ov-series-2: #e76624;
+    --ov-series-3: #00a888;
+}
 
-  /* Dark mode adjustments */
-  [data-bs-theme="dark"] .input-group .form-control {
+/* Hidden until Knockout has rendered the page */
+.ov-unbound > * {
+    visibility: hidden;
+}
+
+.ov-help {
+    cursor: help;
+    text-decoration: underline dotted var(--bs-border-color);
+    text-underline-offset: 0.2em;
+}
+
+/* html/template strips comments, so Knockout's containerless bindings are not
+   available; a wrapper that generates no box stands in for them. */
+.ov-contents {
+    display: contents;
+}
+
+.ov-mono {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.95em;
+}
+
+.ov-muted {
+    color: var(--bs-tertiary-color);
+}
+
+.ov-warn {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.ov-bad {
+    color: var(--bs-danger-text-emphasis);
+    font-weight: 600;
+}
+
+.ov-card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.9rem;
+    font-weight: 600;
+}
+
+/* ---- header chips ---- */
+
+.ov-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.ov-chip {
+    display: inline-flex;
+    gap: 0.35rem;
+    padding: 0.1rem 0.55rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    border: 1px solid var(--bs-border-color);
+    border-radius: 999px;
     background-color: var(--bs-tertiary-bg);
-    border-color: var(--bs-border-color);
-  }
+    cursor: help;
+}
 
-  /* Improve table styling in cards */
-  .card-body .table {
-    margin-top: 0.5rem;
-  }
+.ov-chip-key {
+    color: var(--bs-secondary-color);
+}
 
-  .card-body .table td {
-    padding: 0.4rem 0.5rem;
-    border: none;
-    vertical-align: middle;
-  }
+/* ---- identities ---- */
 
-  .card-body .table tbody tr:not(:last-child) td {
+.ov-identities,
+.ov-layers {
+    display: grid;
+    gap: var(--ov-gap);
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.ov-identity .card-body {
+    padding: 0.75rem 0.9rem;
+}
+
+.ov-records {
+    display: grid;
+    row-gap: 0.4rem;
+}
+
+/* One line per record: the value takes the free width and is cut with an
+   ellipsis instead of wrapping; the full text is copied by the button. */
+.ov-record {
+    display: grid;
+    grid-template-columns: 9.5rem minmax(0, 1fr) auto auto;
+    align-items: center;
+    column-gap: 0.5rem;
+}
+
+.ov-record-label {
+    font-weight: 600;
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.ov-record-value {
+    padding: 0.3rem 0.6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--bs-font-monospace);
+    font-size: 0.8rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-sm);
+    background-color: var(--bs-tertiary-bg);
+    user-select: all;
+}
+
+.ov-record-value:focus {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+}
+
+.ov-record-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 5.6rem;
+    white-space: nowrap;
+}
+
+.ov-copy-done,
+.ov-copied .ov-copy-idle {
+    display: none;
+}
+
+.ov-copied .ov-copy-done {
+    display: inline;
+}
+
+.ov-record-hint {
+    grid-column: 2 / -1;
+    margin-top: -0.2rem;
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+/* Facts keep their natural width and wrap as whole items, so an ID is only
+   cut when it is wider than the card itself. */
+.ov-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 2rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+.ov-fact {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    max-width: 100%;
+    font-size: 0.8rem;
+}
+
+.ov-fact-label {
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+
+.ov-fact-value {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    min-width: 0;
+    font-family: var(--bs-font-monospace);
+}
+
+.ov-fact-value > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ov-copy-icon {
+    flex: none;
+    color: var(--bs-tertiary-color);
+    transition: color 0.15s ease;
+}
+
+.ov-copy-icon:hover {
+    color: var(--bs-primary);
+}
+
+.ov-copy-icon.ov-copied {
+    color: var(--bs-success);
+}
+
+/* ---- headline tiles ---- */
+
+.ov-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+    gap: var(--ov-gap);
+    margin-top: var(--ov-gap);
+}
+
+.ov-tile {
+    padding: 0.7rem 0.9rem 0.6rem;
+    min-width: 0;
+}
+
+.ov-tile-label {
+    font-size: 0.8rem;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ov-tile-value {
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
+.ov-tile-sub {
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ov-tile-chart-label {
+    font-size: 0.68rem;
+    color: var(--bs-tertiary-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ov-spark {
+    position: relative;
+    height: 2.25rem;
+    margin-top: 0.4rem;
+    cursor: crosshair;
+}
+
+.ov-spark svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.ov-spark-line {
+    fill: none;
+    stroke: var(--ov-series-1);
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+}
+
+.ov-spark-area {
+    fill: var(--ov-series-1);
+    opacity: 0.1;
+}
+
+.ov-spark-dot {
+    position: absolute;
+    right: -4px;
+    width: 8px;
+    height: 8px;
+    margin-top: -4px;
+    border-radius: 50%;
+    background-color: var(--ov-series-1);
+    box-shadow: 0 0 0 2px var(--bs-card-bg, var(--bs-body-bg));
+}
+
+.ov-spark-cursor {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background-color: var(--bs-secondary-color);
+    pointer-events: none;
+}
+
+.ov-spark-tip {
+    display: none;
+    position: absolute;
+    bottom: 100%;
+    z-index: 5;
+    padding: 0.1rem 0.4rem;
+    font-size: 0.7rem;
+    white-space: nowrap;
+    color: var(--bs-body-bg);
+    background-color: var(--bs-body-color);
+    border-radius: var(--bs-border-radius-sm);
+    pointer-events: none;
+}
+
+/* Until two samples exist there is nothing to draw */
+.ov-spark-empty svg,
+.ov-spark-empty .ov-spark-dot {
+    display: none;
+}
+
+.ov-spark-empty {
+    cursor: default;
+    border-bottom: 1px dashed var(--bs-border-color);
+}
+
+.ov-meter {
+    height: 8px;
+    margin-top: 1.1rem;
+    margin-bottom: 0.95rem;
+    border-radius: 4px;
+    background-color: color-mix(in srgb, var(--ov-series-1) 18%, transparent);
+    overflow: hidden;
+}
+
+.ov-meter > span {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background-color: var(--ov-series-1);
+    transition: width 0.3s ease;
+}
+
+.ov-meter.ov-bad {
+    background-color: color-mix(in srgb, var(--bs-danger) 22%, transparent);
+}
+
+/* ---- layers and panels ---- */
+
+.ov-layers {
+    margin-top: var(--ov-gap);
+}
+
+.ov-layer .card-body,
+.ov-panel .card-body {
+    padding: 0.75rem 0.9rem;
+}
+
+.ov-sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr));
+    gap: 1rem 1.75rem;
+}
+
+.ov-section {
+    min-width: 0;
+}
+
+.ov-section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+    padding-bottom: 0.3rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--bs-secondary-color);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.ov-section-title small {
+    margin-left: auto;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--bs-tertiary-color);
+}
+
+.ov-row {
+    display: flex;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding: 0.14rem 0;
+    font-size: 0.82rem;
     border-bottom: 1px solid var(--bs-border-color-translucent);
-  }
+}
 
-  /* Make labels slightly smaller and muted */
-  .card-body .table td.text-muted {
-    font-size: 0.9em;
-    width: 50%;
-  }
+.ov-row:last-child {
+    border-bottom: 0;
+}
 
-  /* Align values to the right */
-  .card-body .table td.text-end {
+.ov-row-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ov-row-sub .ov-row-label {
+    padding-left: 0.9rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-row-value {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
     font-weight: 500;
-  }
+}
+
+/* Panels with one value column per protocol */
+.ov-row-head {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--bs-secondary-color);
+}
+
+.ov-panel-serving .ov-row-value {
+    flex: 0 0 9.5rem;
+}
+
+.ov-dist-title {
+    display: inline-block;
+    margin-top: 0.5rem;
+    margin-bottom: 0.2rem;
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+}
+
+.ov-dist-title:first-of-type {
+    margin-top: 0;
+}
+
+/* Parts of one whole: 2px surface gap between the fills */
+.ov-segments {
+    display: flex;
+    gap: 2px;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background-color: var(--bs-secondary-bg);
+}
+
+.ov-segments > span {
+    min-width: 0;
+    transition: width 0.3s ease;
+}
+
+.ov-slot-1 { background-color: var(--ov-series-1); }
+.ov-slot-2 { background-color: var(--ov-series-2); }
+.ov-slot-3 { background-color: var(--ov-series-3); }
+
+.ov-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.1rem 0.9rem;
+    margin-top: 0.3rem;
+    font-size: 0.75rem;
+}
+
+.ov-legend > span {
+    white-space: nowrap;
+}
+
+.ov-legend i {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.3rem;
+    border-radius: 2px;
+}
+
+.ov-bars {
+    display: grid;
+    row-gap: 0.15rem;
+}
+
+.ov-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 9rem) minmax(2rem, 1fr) 3.2rem;
+    align-items: center;
+    column-gap: 0.6rem;
+    font-size: 0.78rem;
+}
+
+.ov-bar-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ov-bar-label em {
+    margin-left: 0.35rem;
+    padding: 0 0.3rem;
+    font-family: var(--bs-font-sans-serif);
+    font-size: 0.65rem;
+    font-style: normal;
+    border: 1px solid var(--bs-success-border-subtle);
+    border-radius: 0.25rem;
+    color: var(--bs-success-text-emphasis);
+    background-color: var(--bs-success-bg-subtle);
+}
+
+.ov-bar-track {
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--bs-secondary-bg);
+}
+
+.ov-bar-track > span {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 3px;
+    background-color: var(--ov-series-1);
+    transition: width 0.3s ease;
+}
+
+.ov-bar-count {
+    text-align: right;
+    font-weight: 500;
+}
+
+.ov-empty {
+    font-size: 0.75rem;
+    color: var(--bs-tertiary-color);
+}
+
+.ov-schedule {
+    margin-top: 0.9rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+    font-size: 0.8rem;
+}
+
+.ov-schedule summary {
+    font-weight: 600;
+    color: var(--bs-secondary-color);
+    cursor: pointer;
+}
+
+.ov-table {
+    margin-top: 0.4rem;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.ov-table th {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--bs-secondary-color);
+}
+
+.ov-table tr.ov-current td {
+    font-weight: 600;
+}
+
+.ov-panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(21rem, 1fr));
+    gap: var(--ov-gap);
+    margin-top: var(--ov-gap);
+    align-items: start;
+}
+
+@media (min-width: 992px) {
+    .ov-identities-two,
+    .ov-layers-two {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .ov-panel-serving {
+        grid-column: span 2;
+    }
+}
+
+/* Keep the tiles in full rows instead of leaving a short last one */
+@media (max-width: 1699.98px) {
+    .ov-tiles {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 991.98px) {
+    .ov-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 767.98px) {
+    /* Label above, value and buttons below */
+    .ov-record {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+
+    .ov-record-label,
+    .ov-record-hint {
+        grid-column: 1 / -1;
+    }
+
+    .ov-record-copy {
+        min-width: 0;
+    }
+
+    .ov-record-copy span {
+        display: none !important;
+    }
+
+    .ov-panel-serving .ov-row-value {
+        flex-basis: 5.5rem;
+    }
+}
 </style>
 {{ end }}
