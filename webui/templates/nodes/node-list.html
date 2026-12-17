@@ -1,0 +1,343 @@
+{{ define "page" }}
+  {{ $el := eq .Layer "el" }}
+  <div class="container-fluid node-list-page mt-2" id="nodes-container">
+    <h3 class="py-2">
+      {{ if $el }}Execution Layer (EL) Nodes{{ else }}Consensus Layer (CL) Nodes{{ end }}
+      <i class="fa fa-info-circle text-muted nl-info"
+         role="button"
+         data-bs-toggle="popover"
+         data-bs-trigger="hover focus"
+         data-bs-placement="bottom"
+         data-bs-title="Active {{ if $el }}EL{{ else }}CL{{ end }} Node Pool"
+         data-bs-content="This table shows only active {{ if $el }}Execution{{ else }}Consensus{{ end }} Layer nodes (max 500) in the in-memory pool. These nodes are actively monitored and shared with clients. The 'Alive' status indicates whether the node is currently responding to pings. Inactive nodes are stored in the database and periodically rotated into the active pool. Addresses are shown as advertised in each node's record; the plug marks the endpoint the bootnode talks to."></i>
+    </h3>
+
+    <!-- Summary Card -->
+    <div class="card">
+      <div class="card-body py-2">
+        <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-1 node-summary">
+          <div class="node-filter px-2" data-filter="all" role="button" title="Show all nodes">
+            <strong>Total Nodes:</strong>
+            <span class="badge rounded-pill text-bg-primary ms-1" data-bind="text: nodesData().TotalNodes">{{ .TotalNodes }}</span>
+          </div>
+          <div class="node-filter px-2" data-filter="all" role="button" title="Show all nodes">
+            <strong>Active Pool:</strong>
+            <span class="badge rounded-pill text-bg-info ms-1" data-bind="text: nodesData().ActiveNodes">{{ .ActiveNodes }}</span>
+          </div>
+          <div class="node-filter px-2" data-filter="alive" role="button" title="Show only alive nodes">
+            <strong>Alive:</strong>
+            <span class="badge rounded-pill text-bg-success ms-1" data-bind="text: nodesData().AliveNodes">{{ .AliveNodes }}</span>
+          </div>
+          <div class="node-filter px-2" data-filter="dead" role="button" title="Show only dead nodes">
+            <strong>Dead:</strong>
+            <span class="badge rounded-pill text-bg-secondary ms-1" data-bind="text: nodesData().DeadNodes">{{ .DeadNodes }}</span>
+          </div>
+          <div class="node-filter px-2" data-filter="ipv6" role="button" title="Show only nodes advertising an IPv6 address">
+            <strong>IPv6:</strong>
+            <span class="badge rounded-pill text-bg-secondary ms-1" data-bind="text: nodesData().IPv6Nodes">{{ .IPv6Nodes }}</span>
+          </div>
+          <div class="node-filter px-2" data-filter="nonroutable" role="button" title="Show only nodes advertising a loopback, private or otherwise non-routable address">
+            <strong>Non-routable:</strong>
+            <span class="badge rounded-pill text-bg-warning ms-1" data-bind="text: nodesData().NonRoutableNodes">{{ .NonRoutableNodes }}</span>
+          </div>
+          <div class="px-2">
+            <strong>Reserve Pool (DB):</strong>
+            <span class="badge rounded-pill text-bg-secondary ms-1" data-bind="text: nodesData().InactiveNodes">{{ .InactiveNodes }}</span>
+          </div>
+          <div class="px-2" data-bind="visible: nodesData().CurrentForkDigest"{{ if not .CurrentForkDigest }} style="display: none;"{{ end }}>
+            <strong>Current Fork {{ if $el }}ID{{ else }}Digest{{ end }}:</strong>
+            <span class="nl-mono ms-1" data-bind="text: nodesData().CurrentForkDigest">{{ .CurrentForkDigest }}</span>
+          </div>
+          <div class="ms-auto d-flex align-items-center gap-2">
+            <small class="text-muted text-nowrap nl-unbound" data-bind="text: shownText"></small>
+            <input type="search" class="form-control form-control-sm nl-search" placeholder="Filter: id, address, fork, client..." aria-label="Filter nodes" autocomplete="off" spellcheck="false">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mt-2">
+      <div class="card-body p-0">
+        <div class="nl-scroll">
+          <table class="table table-sm table-hover nl-table">
+            <thead>
+              <tr>
+                {{ if $el }}
+                <th class="nl-sticky" data-sort="id" title="Node ID (keccak256 of the public key)">Node ID</th>
+                {{ else }}
+                <th class="nl-sticky" data-sort="id" title="libp2p peer ID">Peer ID</th>
+                {{ end }}
+                <th data-sort="ip4" title="Advertised IPv4 address and discovery (UDP) port">IPv4</th>
+                <th data-sort="ip6" title="Advertised IPv6 address and discovery (UDP) port">IPv6</th>
+                <th data-sort="tcp" title="Advertised TCP port (IPv4 / IPv6 if they differ)">TCP</th>
+                {{ if not $el }}
+                <th data-sort="quic" title="Advertised QUIC port (IPv4 / IPv6 if they differ)">QUIC</th>
+                {{ end }}
+                <th data-sort="fork" title="{{ if $el }}Fork ID hash{{ else }}Fork digest{{ end }} from the node's record">Fork</th>
+                <th data-sort="next" title="{{ if $el }}Next fork block or time announced by the node{{ else }}Next fork epoch announced by the node{{ end }}">Next</th>
+                {{ if $el }}
+                <th data-sort="caps" title="Record entries beyond identity and endpoints">Caps</th>
+                <th data-sort="protocol" title="Discovery protocols the node speaks">Disc</th>
+                {{ else }}
+                <th class="text-end" data-sort="att" title="Attestation subnets subscribed (of 64)">Att</th>
+                <th class="text-end" data-sort="sync" title="Sync committee subnets subscribed (of 4)">Sync</th>
+                <th class="text-end" data-sort="cgc" title="Custody group count">CGC</th>
+                {{ end }}
+                <th data-sort="client" title="Client name and version, if the record carries one">Client</th>
+                <th class="text-end" data-sort="enrseq" title="Record sequence number">Seq</th>
+                <th title="Copy the node's record">Copy</th>
+                <th data-sort="first" title="First seen">First</th>
+                <th data-sort="last" title="Last seen">Last</th>
+                <th class="text-end" data-sort="success" title="Successful requests">OK</th>
+                <th class="text-end" data-sort="failures" title="Failed requests">Fail</th>
+                <th class="text-end" data-sort="rtt" title="Average round trip time">RTT</th>
+                <th class="text-end" data-sort="score" title="Node score">Score</th>
+                <th data-sort="alive" title="Seen within the last 5 minutes">Status</th>
+              </tr>
+            </thead>
+            <tbody class="nl-unbound" data-bind="foreach: visibleNodes">
+              <tr data-bind="css: { 'nl-dead': !IsAlive }">
+                <td class="nl-sticky">
+                  <span class="nl-mono" data-bind="text: IDShort, attr: { title: IDTitle }"></span>
+                  <i class="fa fa-copy nl-copy" role="button" title="Copy ID" data-bind="attr: { 'data-copy': ID }"></i>
+                </td>
+                <td data-bind="with: V4">
+                  <i class="fa fa-plug nl-dial" data-bind="css: { 'nl-hidden': !dial }, attr: { title: dialTitle }"></i>
+                  <span class="nl-mono" data-bind="text: text, css: cls, attr: { title: title }"></span>
+                  <span class="nl-scope" data-bind="visible: badge, text: badge, css: badgeCls, attr: { title: badgeTitle }"></span>
+                  <i class="fa fa-triangle-exclamation text-warning" data-bind="visible: stray, attr: { title: stray }"></i>
+                </td>
+                <td data-bind="with: V6">
+                  <i class="fa fa-plug nl-dial" data-bind="css: { 'nl-hidden': !dial }, attr: { title: dialTitle }"></i>
+                  <span class="nl-mono" data-bind="text: text, css: cls, attr: { title: title }"></span>
+                  <span class="nl-scope" data-bind="visible: badge, text: badge, css: badgeCls, attr: { title: badgeTitle }"></span>
+                  <i class="fa fa-triangle-exclamation text-warning" data-bind="visible: stray, attr: { title: stray }"></i>
+                </td>
+                <td class="nl-mono" data-bind="text: TCPText, attr: { title: TCPTitle }"></td>
+                {{ if not $el }}
+                <td class="nl-mono" data-bind="text: QUICText, attr: { title: QUICTitle }"></td>
+                {{ end }}
+                <td class="nl-mono" data-bind="text: ForkText, css: ForkClass, attr: { title: ForkTitle }"></td>
+                <td data-bind="text: NextText, attr: { title: NextTitle, 'data-nl-time': NextTimer }"></td>
+                {{ if $el }}
+                <td class="nl-trunc nl-caps" data-bind="text: CapsText, attr: { title: CapsText }"></td>
+                <td>
+                  <span class="nl-proto" data-bind="css: { 'nl-off': !HasV4 }, attr: { title: HasV4 ? 'Speaks discv4' : 'No discv4' }">v4</span>
+                  <span class="nl-proto" data-bind="css: { 'nl-off': !HasV5 }, attr: { title: HasV5 ? 'Speaks discv5' : 'No discv5' }">v5</span>
+                </td>
+                {{ else }}
+                <td class="text-end" data-bind="text: AttText, attr: { title: AttTitle }"></td>
+                <td class="text-end" data-bind="text: SyncText, attr: { title: SyncTitle }"></td>
+                <td class="text-end" data-bind="text: CGCText"></td>
+                {{ end }}
+                <td class="nl-trunc nl-client" data-bind="text: ClientText, attr: { title: Client }"></td>
+                <td class="text-end" data-bind="text: ENRSeq, attr: { title: SeqTitle }"></td>
+                <td>
+                  <i class="fa fa-copy nl-copy" role="button" title="Copy ENR" data-bind="visible: ENR, attr: { 'data-copy': ENR }"></i>
+                  {{ if $el }}
+                  <i class="fa fa-link nl-copy" role="button" title="Copy enode URL" data-bind="visible: Enode, attr: { 'data-copy': Enode }"></i>
+                  {{ end }}
+                </td>
+                <td data-bind="text: FirstText, attr: { title: FirstTitle, 'data-nl-time': FirstSeenTimestamp }"></td>
+                <td data-bind="text: LastText, attr: { title: LastTitle, 'data-nl-time': LastSeenTimestamp }"></td>
+                <td class="text-end text-success" data-bind="text: SuccessCount"></td>
+                <td class="text-end" data-bind="text: FailureCount, css: { 'text-danger': FailureCount > 0 }"></td>
+                <td class="text-end" data-bind="text: AvgRTTFormatted"></td>
+                <td class="text-end" data-bind="text: ScoreFormatted, css: ScoreClass"></td>
+                <td>
+                  <span class="badge rounded-pill nl-status" data-bind="text: IsAlive ? 'Alive' : 'Dead', css: IsAlive ? 'text-bg-success' : 'text-bg-secondary'"></span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="text-muted text-center py-4 mb-0 nl-unbound" data-bind="visible: visibleNodes().length === 0, text: emptyText"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+{{ end }}
+
+{{ define "js" }}
+<script src="/js/knockout.min.js"></script>
+<script src="/js/nodetable.js"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    NodeTable.start({
+      layer: {{ .Layer }},
+      url: '/' + {{ .Layer }} + '-nodes?ajax=1',
+      container: document.getElementById('nodes-container'),
+      data: {{ jsonMarshal . }}
+    });
+  });
+</script>
+{{ end }}
+
+{{ define "css" }}
+<style>
+/* Node lists use the whole viewport width; rows stay on a single line and the
+   table scrolls inside its card (both axes) instead of wrapping. */
+.node-list-page {
+    max-width: 2560px;
+    padding-inline: 1rem;
+}
+
+.node-list-page .nl-info {
+    font-size: 0.9em;
+}
+
+.node-list-page .node-summary {
+    font-size: 0.875rem;
+}
+
+.node-list-page .nl-search {
+    width: 16rem;
+    max-width: 100%;
+}
+
+.nl-scroll {
+    overflow: auto;
+    max-height: max(20rem, calc(100dvh - 15rem));
+    border-radius: var(--bs-card-inner-border-radius);
+}
+
+.nl-table {
+    margin-bottom: 0;
+    font-size: 0.8rem;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.nl-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding: 0.4rem;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--bs-secondary-color);
+    background-color: var(--bs-tertiary-bg);
+    box-shadow: inset 0 -1px 0 var(--bs-border-color);
+}
+
+.nl-table td {
+    padding: 0.15rem 0.4rem;
+    vertical-align: middle;
+}
+
+/* The ID column stays put while the rest scrolls horizontally */
+.nl-table .nl-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--bs-body-bg);
+    box-shadow: inset -1px 0 0 var(--bs-border-color);
+}
+
+.nl-table th.nl-sticky {
+    z-index: 3;
+    background-color: var(--bs-tertiary-bg);
+    box-shadow: inset -1px -1px 0 var(--bs-border-color);
+}
+
+.nl-table tr.nl-dead {
+    --bs-table-color: var(--bs-secondary-color);
+}
+
+/* Hidden until Knockout has rendered the rows */
+.nl-unbound {
+    display: none;
+}
+
+.nl-mono {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.95em;
+}
+
+.nl-none {
+    color: var(--bs-tertiary-color);
+}
+
+.nl-nonroutable {
+    color: var(--bs-warning-text-emphasis);
+}
+
+.nl-invalid {
+    color: var(--bs-danger-text-emphasis);
+}
+
+.nl-scope {
+    margin-left: 0.15rem;
+    padding: 0 0.3rem;
+    font-size: 0.65rem;
+    border: 1px solid var(--bs-warning-border-subtle);
+    border-radius: 0.25rem;
+    color: var(--bs-warning-text-emphasis);
+    background-color: var(--bs-warning-bg-subtle);
+}
+
+.nl-scope.nl-invalid {
+    border-color: var(--bs-danger-border-subtle);
+    color: var(--bs-danger-text-emphasis);
+    background-color: var(--bs-danger-bg-subtle);
+}
+
+.nl-dial {
+    width: 0.9rem;
+    font-size: 0.65rem;
+    color: var(--bs-primary);
+}
+
+.nl-hidden {
+    visibility: hidden;
+}
+
+.nl-trunc {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.nl-client {
+    max-width: 14rem;
+}
+
+.nl-caps {
+    max-width: 10rem;
+}
+
+.nl-proto {
+    padding: 0 0.25rem;
+    font-size: 0.65rem;
+    border: 1px solid var(--bs-info-border-subtle);
+    border-radius: 0.25rem;
+    color: var(--bs-info-text-emphasis);
+    background-color: var(--bs-info-bg-subtle);
+}
+
+.nl-proto.nl-off {
+    border-color: var(--bs-border-color);
+    color: var(--bs-tertiary-color);
+    background-color: transparent;
+    text-decoration: line-through;
+}
+
+.nl-status {
+    font-size: 0.65rem;
+}
+
+.nl-copy {
+    margin-left: 0.2rem;
+    color: var(--bs-tertiary-color);
+    transition: color 0.15s ease;
+}
+
+.nl-copy:hover {
+    color: var(--bs-primary);
+}
+
+.nl-copy.nl-copied {
+    color: var(--bs-success);
+}
+</style>
+{{ end }}
