@@ -435,7 +435,12 @@ window.NodeTable = (function () {
     if (!el) return;
     e.preventDefault();
     copyText(el.getAttribute('data-copy')).then(function () {
-      var icon = el.classList.contains('fa-link') ? 'fa-link' : 'fa-copy';
+      // Put back whichever icon the control had: copy buttons differ per value.
+      var icon = 'fa-copy';
+      for (var i = 0; i < el.classList.length; i++) {
+        var cls = el.classList[i];
+        if (cls.indexOf('fa-') === 0 && cls !== 'fa-check') icon = cls;
+      }
       el.classList.remove(icon);
       el.classList.add('fa-check', 'nl-copied');
       setTimeout(function () {
