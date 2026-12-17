@@ -100,6 +100,8 @@ type Handler struct {
 	// transport is used to send UDP packets
 	transport Transport
 
+	peers *peerWindows
+
 	// mu protects handler state
 	mu sync.RWMutex
 
@@ -169,6 +171,9 @@ type HandlerConfig struct {
 	// MaxPendingPerIP is the maximum number of pending entries per IP address (0 = 10)
 	MaxPendingPerIP int
 
+	// MetricsIdentity labels this handler's metrics, so that identities in one process stay apart.
+	MetricsIdentity string
+
 	// Logger for debug messages
 	Logger logrus.FieldLogger
 }
@@ -197,6 +202,7 @@ func NewHandler(ctx context.Context, cfg HandlerConfig) *Handler {
 	h := &Handler{
 		config:            cfg,
 		ctx:               ctx,
+		peers:             newPeerWindows(time.Now()),
 		requests:          NewRequestTracker(cfg.RequestTimeout),
 		pendingHandshakes: make(map[string]*PendingHandshake),
 		pendingChallenges: make(map[string]*PendingChallenge),
@@ -472,6 +478,10 @@ func (h *Handler) handleOrdinaryPacket(packet *Packet, from *net.UDPAddr, localA
 		}).Debug("handler: decryption failed, keeping session and sending WHOAREYOU")
 
 		return h.sendWHOAREYOU(from, srcNodeID, packet.Header.Nonce, localAddr)
+	}
+
+	if sess.ConfirmReply() {
+		h.recordHandshake(srcNodeID, "outbound")
 	}
 
 	// Only now is the sender proven: AES-GCM over the header authenticates
@@ -872,6 +882,8 @@ func (h *Handler) handleHandshakePacket(packet *Packet, from *net.UDPAddr, local
 		h.config.Logger.WithError(err).Error("handler: failed to decrypt handshake message")
 		return fmt.Errorf("failed to decrypt handshake message: %w", err)
 	}
+
+	h.recordHandshake(sourceNodeID, "inbound")
 
 	// Establish the session
 	sess := session.NewSession(
@@ -1392,6 +1404,7 @@ func (h *Handler) sendWHOAREYOU(to *net.UDPAddr, destNodeID node.ID, nonce []byt
 			if err := transport.Send(existing.PacketBytes, to, localAddr); err != nil {
 				return fmt.Errorf("failed to resend WHOAREYOU packet: %w", err)
 			}
+			whoareyouSent.WithLabelValues(h.config.MetricsIdentity).Inc()
 
 			return nil
 		}
@@ -1415,6 +1428,8 @@ func (h *Handler) sendWHOAREYOU(to *net.UDPAddr, destNodeID node.ID, nonce []byt
 	if err := transport.Send(packetBytes, to, localAddr); err != nil {
 		return fmt.Errorf("failed to send WHOAREYOU packet: %w", err)
 	}
+
+	whoareyouSent.WithLabelValues(h.config.MetricsIdentity).Inc()
 
 	h.config.Logger.WithFields(logrus.Fields{
 		"to":        to,
@@ -1530,6 +1545,7 @@ func (h *Handler) cleanupExpiredEntries() {
 
 	// Clean up expired sessions
 	expiredSessions := h.config.Sessions.CleanupExpired()
+	sessionsCached.WithLabelValues(h.config.MetricsIdentity).Set(float64(h.config.Sessions.Count()))
 
 	if expiredHandshakes > 0 || expiredChallenges > 0 || expiredSessions > 0 || retriedHandshakes > 0 {
 		h.config.Logger.WithFields(logrus.Fields{
@@ -1548,10 +1564,98 @@ func (h *Handler) Requests() *RequestTracker {
 	return h.requests
 }
 
+// addrSupporter is implemented by transports that know which address families
+// their socket can send to.
+type addrSupporter interface {
+	SupportsAddr(addr *net.UDPAddr) bool
+}
+
+// requestAddr returns where a request we originate to n should be sent.
+//
+// That is the endpoint n's record advertises, so a successful exchange proves
+// the advertised endpoint works. The exception is an endpoint our socket has
+// no route to at all: a bootnode bound to IPv4 cannot send to a peer that only
+// advertises a usable IPv6 address. Such a peer would fail every liveness and
+// protocol probe and drop out of the table although it is talking to us, so
+// the request goes to the address its session was last authenticated at.
+func (h *Handler) requestAddr(n *node.Node) *net.UDPAddr {
+	addr := n.Addr()
+
+	h.mu.RLock()
+	transport := h.transport
+	h.mu.RUnlock()
+
+	supporter, ok := transport.(addrSupporter)
+	if !ok || addr == nil || supporter.SupportsAddr(addr) {
+		return addr
+	}
+
+	if sess := h.config.Sessions.Get(n.ID()); sess != nil {
+		if sessAddr := sess.Addr(); sessAddr != nil && supporter.SupportsAddr(sessAddr) {
+			return sessAddr
+		}
+	}
+
+	return addr
+}
+
 // SendPing sends a PING to a remote node.
 //
 // Returns a channel that will receive the PONG response.
+//
+// The PING goes to the endpoint the node's record advertises. When that fails
+// and the node holds a session authenticated at a different address, the PING
+// is repeated there: a peer whose advertised endpoint we cannot reach (an
+// address family we have no route for, or a record that predates the peer
+// learning its external address) is still alive, and treating it as dead
+// would drop a node that is actively talking to us.
 func (h *Handler) SendPing(n *node.Node) (<-chan *Response, error) {
+	destAddr := h.requestAddr(n)
+	fallback := h.sessionFallbackAddr(n, destAddr)
+
+	respChan, err := h.sendPingTo(n, destAddr)
+	if fallback == nil {
+		return respChan, err
+	}
+	if err != nil {
+		return h.sendPingTo(n, fallback)
+	}
+
+	out := make(chan *Response, 1)
+	go func() {
+		resp := <-respChan
+		if resp != nil && resp.Error != nil {
+			if retryChan, retryErr := h.sendPingTo(n, fallback); retryErr == nil {
+				resp = <-retryChan
+			}
+		}
+		out <- resp
+	}()
+
+	return out, nil
+}
+
+// sessionFallbackAddr returns the address n's session was last authenticated
+// at when it differs from dest, or nil when there is no such alternative.
+func (h *Handler) sessionFallbackAddr(n *node.Node, dest *net.UDPAddr) *net.UDPAddr {
+	sess := h.config.Sessions.Get(n.ID())
+	if sess == nil {
+		return nil
+	}
+
+	addr := sess.Addr()
+	if addr == nil {
+		return nil
+	}
+	if dest != nil && addr.Port == dest.Port && addr.Zone == dest.Zone && addr.IP.Equal(dest.IP) {
+		return nil
+	}
+
+	return addr
+}
+
+// sendPingTo sends a PING to n at an explicit destination.
+func (h *Handler) sendPingTo(n *node.Node, destAddr *net.UDPAddr) (<-chan *Response, error) {
 	requestID, err := NewRequestID()
 	if err != nil {
 		return nil, err
@@ -1562,17 +1666,13 @@ func (h *Handler) SendPing(n *node.Node) (<-chan *Response, error) {
 		ENRSeq:    h.config.LocalNode.Record().Seq(),
 	}
 
-	// One read of the address for both the record and the send: a newer ENR can
-	// move it in between, and the endpoint proof needs them to agree.
-	destAddr := n.Addr()
-
 	// Register pending request (store message and node for replay if session becomes stale)
 	respChan := h.requests.AddRequest(requestID, n, ping, destAddr)
 
 	// Send PING (pass node object so it's available for handshake if needed)
 	if err := h.SendMessage(ping, n.ID(), destAddr, n); err != nil {
 		h.config.Logger.WithFields(logrus.Fields{
-			"to":     n.Addr(),
+			"to":     destAddr,
 			"nodeID": n.ID(),
 			"error":  err,
 		}).Debug("handler: failed to send PING")
@@ -1581,7 +1681,7 @@ func (h *Handler) SendPing(n *node.Node) (<-chan *Response, error) {
 	}
 
 	h.config.Logger.WithFields(logrus.Fields{
-		"to":     n.Addr(),
+		"to":     destAddr,
 		"nodeID": n.ID(),
 	}).Debug("handler: PING sent successfully")
 
@@ -1740,7 +1840,7 @@ func (h *Handler) applyENRUpdate(n *node.Node, records []*enr.Record) bool {
 //
 // Returns a channel that will receive the NODES response.
 func (h *Handler) SendFindNode(n *node.Node, distances []uint) (<-chan *Response, error) {
-	return h.sendFindNodeTo(n, n.Addr(), distances)
+	return h.sendFindNodeTo(n, h.requestAddr(n), distances)
 }
 
 // sendFindNodeTo is SendFindNode with an explicit destination, for callers

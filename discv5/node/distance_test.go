@@ -1,6 +1,8 @@
 package node
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"testing"
 )
 
@@ -178,5 +180,27 @@ func BenchmarkLogDistance(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		LogDistance(id1, id2)
+	}
+}
+
+// BenchmarkFindClosest benchmarks finding the 16 closest of n nodes, as a FINDNODE reply does.
+func BenchmarkFindClosest(b *testing.B) {
+	for _, n := range []int{100, 500, 2000} {
+		b.Run(fmt.Sprintf("n=%d", n), func(b *testing.B) {
+			rng := rand.New(rand.NewPCG(1, 2))
+			nodes := make([]ID, n)
+			for i := range nodes {
+				for j := range nodes[i] {
+					nodes[i][j] = byte(rng.Uint32())
+				}
+			}
+			var target ID
+			target[0] = 0x55
+
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				FindClosest(target, nodes, 16)
+			}
+		})
 	}
 }

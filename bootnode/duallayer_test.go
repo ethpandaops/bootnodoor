@@ -15,6 +15,8 @@ import (
 	v5protocol "github.com/ethpandaops/bootnodoor/discv5/protocol"
 	"github.com/ethpandaops/bootnodoor/enr"
 	"github.com/ethpandaops/bootnodoor/nodes"
+	"github.com/ethpandaops/bootnodoor/services"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 )
 
 // newDualLayerService wires both tables so a record carrying eth and eth2 is
@@ -506,8 +508,8 @@ func TestEvictWrongChainKeepsCompatiblePeer(t *testing.T) {
 		t.Fatal("compatible node was not admitted")
 	}
 
-	s.evictWrongChain(s.elTable, s.elNodeDB, nodeID, n.Record(), db.LayerEL)
-	s.evictWrongChain(s.clTable, s.clNodeDB, nodeID, n.Record(), db.LayerCL)
+	s.evictWrongChain(s.elTable, s.elNodeDB, nodeID, n.Record(), db.LayerEL, recordOther)
+	s.evictWrongChain(s.clTable, s.clNodeDB, nodeID, n.Record(), db.LayerCL, recordOther)
 
 	if !activeInTable(s.elTable, nodeID) || !activeInTable(s.clTable, nodeID) {
 		t.Fatal("compatible peer was evicted")
@@ -534,9 +536,63 @@ func TestEvictWrongChainSkipsConfiguredBootnode(t *testing.T) {
 		t.Fatal("bootnode was not added")
 	}
 
-	s.evictWrongChain(s.elTable, s.elNodeDB, nodeID, wrongRec, db.LayerEL)
+	s.evictWrongChain(s.elTable, s.elNodeDB, nodeID, wrongRec, db.LayerEL, recordOther)
 
 	if !activeInTable(s.elTable, nodeID) {
 		t.Fatal("configured bootnode was evicted")
+	}
+}
+
+// A wrong-chain lookup record evicts the table entry. The source label tells a discv5 record
+// relayed in another node's NODES response from a discv4 record fetched from the node itself.
+func TestLookupEvictionCountsRecordSource(t *testing.T) {
+	for _, source := range []string{recordRelayed, recordRequested} {
+		t.Run(source, func(t *testing.T) {
+			s := newDualLayerService(t)
+			forkID, eth2 := acceptedForkFields(t, s)
+
+			key := mustKey(t)
+			ip := net.IPv4(10, 11, 0, 3)
+			good, err := v5node.New(forkRecord(t, key, 1, ip, forkID.Hash, forkID.Next, eth2))
+			if err != nil {
+				t.Fatalf("v5node.New: %v", err)
+			}
+			nodeID := [32]byte(good.ID())
+			if !s.checkAndAddNode(good) {
+				t.Fatal("compatible node was not admitted")
+			}
+
+			wrongRec := forkRecord(t, key, 2, ip, [4]byte{0xde, 0xad, 0xbe, 0xef}, 0, eth2)
+			var found *nodes.Node
+			if source == recordRelayed {
+				v5, err := v5node.New(wrongRec)
+				if err != nil {
+					t.Fatalf("v5node.New: %v", err)
+				}
+				found = nodes.NewFromV5(v5, nil)
+			} else {
+				v4, err := v4node.FromENR(wrongRec, &net.UDPAddr{IP: ip, Port: 9000})
+				if err != nil {
+					t.Fatalf("v4 node: %v", err)
+				}
+				found = nodes.NewFromV4(v4, nil)
+			}
+			evictions := wrongChainEvictions.WithLabelValues(string(db.LayerEL), source)
+			rejections := lookupRejections.WithLabelValues(string(db.LayerEL), source, "invalid_fork_id")
+			evictionsBefore, rejectionsBefore := testutil.ToFloat64(evictions), testutil.ToFloat64(rejections)
+
+			if got := s.admitELLookupNode(found); got != services.AdmissionRejectedFilter {
+				t.Fatalf("admission = %v, want rejected by filter", got)
+			}
+			if activeInTable(s.elTable, nodeID) {
+				t.Fatal("wrong-chain peer stayed in the EL table")
+			}
+			if got := testutil.ToFloat64(evictions) - evictionsBefore; got != 1 {
+				t.Fatalf("%s evictions = %v, want 1", source, got)
+			}
+			if got := testutil.ToFloat64(rejections) - rejectionsBefore; got != 1 {
+				t.Fatalf("%s rejections = %v, want 1", source, got)
+			}
+		})
 	}
 }

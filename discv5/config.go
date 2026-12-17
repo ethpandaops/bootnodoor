@@ -69,6 +69,9 @@ type Config struct {
 	// MaxSessions is the maximum number of cached sessions (default 1000)
 	MaxSessions int
 
+	// MetricsIdentity labels the handler's metrics.
+	MetricsIdentity string
+
 	// Logger for debug messages
 	Logger logrus.FieldLogger
 }
