@@ -727,7 +727,10 @@ window.Overview = (function () {
 
   function makeTile(t) {
     return {
-      key: t.key, label: t.label, unit: t.unit, hasChart: !!t.series, hasMeter: t.meter !== undefined,
+      // A chart tile is one that has a chart label, not one whose series is
+      // already filled: the history is empty until two samples exist, and the
+      // tile is built once.
+      key: t.key, label: t.label, unit: t.unit, hasChart: !!t.chartLabel, hasMeter: t.meter !== undefined,
       tip: ko.observable(''), value: ko.observable(''), cls: ko.observable(''), sub: ko.observable(''),
       series: ko.observable([]), chartLabel: ko.observable(''), meter: ko.observable('0%')
     };

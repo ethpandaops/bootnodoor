@@ -492,14 +492,16 @@ func (fh *FrontendHandler) overviewLayer(
 	tableStats := table.GetStats()
 
 	out := OverviewLayer{
-		Layer:           layer,
-		Name:            name,
-		Pool:            fh.bootnodeService.PoolStats(dbLayer, nodeAliveWindow),
-		MaxActive:       fh.bootnodeService.Info().MaxActiveNodes,
-		Reserve:         tableStats.InactiveNodes,
-		UniqueIPs:       tableStats.IPStats.UniqueIPs,
-		DeadRemoved:     tableStats.DeadNodesRemoved,
-		IPLimitRejected: tableStats.IPLimitRejections + tableStats.IPStats.Rejections,
+		Layer:       layer,
+		Name:        name,
+		Pool:        fh.bootnodeService.PoolStats(dbLayer, nodeAliveWindow),
+		MaxActive:   fh.bootnodeService.Info().MaxActiveNodes,
+		Reserve:     tableStats.InactiveNodes,
+		UniqueIPs:   tableStats.IPStats.UniqueIPs,
+		DeadRemoved: tableStats.DeadNodesRemoved,
+		// The table's own counter covers both refused admissions and evictions
+		// after a move; the limiter's counter repeats the evictions.
+		IPLimitRejected: tableStats.IPLimitRejections,
 		BadNodes:        sortedCounts(badNodes, 0),
 	}
 

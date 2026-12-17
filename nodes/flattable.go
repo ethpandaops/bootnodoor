@@ -323,6 +323,7 @@ func (t *FlatTable) Add(n *Node) bool {
 	// Check IP limiter
 	canAddIP := t.ipLimiter.CanAdd(n)
 	if !canAddIP {
+		t.ipLimitRejections++
 		t.mu.Unlock()
 		t.logger.WithField("peerID", n.PeerID()).Debug("IP limit reached, rejecting node")
 		return false
