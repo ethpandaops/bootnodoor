@@ -70,3 +70,35 @@ func TestPeerWindowsLimit(t *testing.T) {
 		t.Fatalf("window size = %d, want %d", got, peerWindowLimit)
 	}
 }
+
+// The web UI reads the handshake numbers back from the Prometheus collectors,
+// so they must reflect what was recorded for this handler's identity only.
+func TestHandshakeStats(t *testing.T) {
+	now := time.Now()
+	h := &Handler{config: HandlerConfig{MetricsIdentity: "test-handshake-stats"}, peers: newPeerWindows(now)}
+	other := &Handler{config: HandlerConfig{MetricsIdentity: "test-handshake-stats-other"}, peers: newPeerWindows(now)}
+
+	if got := h.HandshakeStats(); got != (HandshakeStats{}) {
+		t.Fatalf("fresh identity = %+v, want zero", got)
+	}
+
+	var a, b node.ID
+	a[0], b[0] = 1, 2
+
+	h.recordHandshake(a, "inbound")
+	h.recordHandshake(a, "inbound")
+	h.recordHandshake(b, "inbound")
+	h.recordHandshake(b, "outbound")
+	other.recordHandshake(a, "inbound")
+
+	whoareyouSent.WithLabelValues(h.config.MetricsIdentity).Add(5)
+
+	want := HandshakeStats{WhoareyouSent: 5, InboundNew: 2, InboundReturning: 1, OutboundReturning: 1}
+	if got := h.HandshakeStats(); got != want {
+		t.Fatalf("\n got %+v\nwant %+v", got, want)
+	}
+
+	if got := other.HandshakeStats(); got != (HandshakeStats{InboundNew: 1}) {
+		t.Fatalf("other identity = %+v, want only its own handshake", got)
+	}
+}

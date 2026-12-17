@@ -109,13 +109,20 @@ type Handler struct {
 	packetsReceived    int
 	packetsSent        int
 	invalidPackets     int
-	filteredResponses  int
 	findNodeReceived   int
 	rejectedHandshakes int
 	rejectedChallenges int
 	evictedHandshakes  int
 	evictedChallenges  int
 }
+
+// MaxNodesPerResponse caps the records sent in answer to one FINDNODE so the
+// response never exceeds what real clients consume. go-ethereum honours only
+// the first packet's `total` and reads at most 5 NODES packets
+// (totalNodesResponseLimit); anything beyond that is dropped as unsolicited.
+// sigp/discv5 caps at 16 nodes. Keep to <=5 packets / <=15 nodes so no served
+// node is silently lost.
+const MaxNodesPerResponse = 15
 
 const (
 	// pendingHandshakeTimeout is how long we keep pending handshakes before cleanup
@@ -1093,13 +1100,8 @@ func (h *Handler) handleFindNode(msg *FindNode, remoteID node.ID, from *net.UDPA
 	// Each ENR is typically 200-400 bytes, so we limit to 3 nodes per packet to be safe.
 	const maxNodesPerPacket = 3
 
-	// Cap the total response so it never exceeds what real clients consume. go-ethereum
-	// honours only the first packet's `total` and reads at most 5 NODES packets
-	// (totalNodesResponseLimit); anything beyond that is dropped as unsolicited. sigp/discv5
-	// caps at 16 nodes. Keep to <=5 packets / <=15 nodes so no served node is silently lost.
-	const maxNodesPerResponse = 15
-	if len(nodes) > maxNodesPerResponse {
-		nodes = nodes[:maxNodesPerResponse]
+	if len(nodes) > MaxNodesPerResponse {
+		nodes = nodes[:MaxNodesPerResponse]
 	}
 
 	// Calculate total number of packets needed
@@ -1887,7 +1889,6 @@ type HandlerStats struct {
 	PacketsReceived    int
 	PacketsSent        int
 	InvalidPackets     int
-	FilteredResponses  int
 	FindNodeReceived   int
 	PendingHandshakes  int
 	PendingChallenges  int
@@ -1908,7 +1909,6 @@ func (h *Handler) GetStats() HandlerStats {
 		PacketsReceived:    h.packetsReceived,
 		PacketsSent:        h.packetsSent,
 		InvalidPackets:     h.invalidPackets,
-		FilteredResponses:  h.filteredResponses,
 		FindNodeReceived:   h.findNodeReceived,
 		PendingHandshakes:  len(h.pendingHandshakes),
 		PendingChallenges:  len(h.pendingChallenges),

@@ -54,6 +54,11 @@ type LookupService struct {
 	nodesDiscovered  int
 	lookupsV5        int // Lookups using v5
 	lookupsV4        int // Lookups using v4
+	lookupsTimedOut  int
+	nodesAccepted    int
+	rejectedFilter   int
+	rejectedLayer    int
+	rejectedPool     int
 }
 
 // AdmissionResult reports why a discovered node was or was not admitted, so
@@ -522,6 +527,9 @@ func (ls *LookupService) lookupInternal(ctx context.Context, target node.ID, k i
 		select {
 		case <-ctx.Done():
 			ls.config.Logger.WithField("round", round).Debug("lookup timeout")
+			ls.mu.Lock()
+			ls.lookupsTimedOut++
+			ls.mu.Unlock()
 			return nil, ctx.Err()
 		default:
 		}
@@ -569,6 +577,10 @@ func (ls *LookupService) lookupInternal(ctx context.Context, target node.ID, k i
 
 	ls.mu.Lock()
 	ls.nodesDiscovered += len(admitted)
+	ls.nodesAccepted += len(addedNodes)
+	ls.rejectedFilter += rejectedFilter
+	ls.rejectedLayer += rejectedLayer
+	ls.rejectedPool += rejectedPool
 	ls.lookupsCompleted++
 	ls.mu.Unlock()
 
@@ -768,14 +780,25 @@ func (ls *LookupService) RandomWalk(ctx context.Context) ([]*nodedb.Node, error)
 	return ls.lookupInternal(ctx, target, 32, true)
 }
 
-// GetStats returns statistics about discovery operations.
+// LookupStats is a snapshot of one layer's lookup counters.
+//
+// Every started lookup ends as completed, failed (the table had no node to
+// query) or timed out; the remainder is still running. NodesDiscovered counts
+// the records a completed lookup offered for admission: nodes not in the table,
+// plus known nodes relayed with a newer record. Each of those is then counted
+// once as accepted or under one rejection reason.
 type LookupStats struct {
 	LookupsStarted   int
 	LookupsCompleted int
 	LookupsFailed    int
+	LookupsTimedOut  int
 	NodesDiscovered  int
-	LookupsV5        int // Lookups using discv5
-	LookupsV4        int // Lookups using discv4
+	NodesAccepted    int
+	RejectedFilter   int // On this layer, but on an incompatible fork
+	RejectedLayer    int // Record belongs to the other layer
+	RejectedPool     int // Passed validation, but the table declined it
+	LookupsV5        int // FINDNODE queries sent over discv5
+	LookupsV4        int // FINDNODE queries sent over discv4
 }
 
 // GetStats returns discovery statistics.
@@ -787,7 +810,12 @@ func (ls *LookupService) GetStats() LookupStats {
 		LookupsStarted:   ls.lookupsStarted,
 		LookupsCompleted: ls.lookupsCompleted,
 		LookupsFailed:    ls.lookupsFailed,
+		LookupsTimedOut:  ls.lookupsTimedOut,
 		NodesDiscovered:  ls.nodesDiscovered,
+		NodesAccepted:    ls.nodesAccepted,
+		RejectedFilter:   ls.rejectedFilter,
+		RejectedLayer:    ls.rejectedLayer,
+		RejectedPool:     ls.rejectedPool,
 		LookupsV5:        ls.lookupsV5,
 		LookupsV4:        ls.lookupsV4,
 	}

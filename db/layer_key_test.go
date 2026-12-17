@@ -188,3 +188,40 @@ func TestUpsertUpdatesLastActiveOnExistingRow(t *testing.T) {
 		t.Errorf("last_active was blanked by an upsert without a timestamp: %v", stored.LastActive)
 	}
 }
+
+func TestGetBadNodeReasonCounts(t *testing.T) {
+	database := testDB(t)
+
+	counts, err := database.GetBadNodeReasonCounts()
+	if err != nil {
+		t.Fatalf("empty table: %v", err)
+	}
+	if len(counts) != 0 {
+		t.Fatalf("empty table counts = %v", counts)
+	}
+
+	for i, entry := range []struct {
+		layer  NodeLayer
+		reason string
+	}{
+		{LayerEL, "not_el"}, {LayerEL, "not_el"}, {LayerEL, "invalid_fork_id"}, {LayerCL, "not_cl"},
+	} {
+		if err := database.StoreBadNode([]byte{byte(i)}, entry.layer, entry.reason); err != nil {
+			t.Fatalf("store: %v", err)
+		}
+	}
+
+	// The same node marked under both layers counts once per layer.
+	if err := database.StoreBadNode([]byte{0}, LayerCL, "not_cl"); err != nil {
+		t.Fatalf("store: %v", err)
+	}
+
+	counts, err = database.GetBadNodeReasonCounts()
+	if err != nil {
+		t.Fatalf("counts: %v", err)
+	}
+
+	if counts[LayerEL]["not_el"] != 2 || counts[LayerEL]["invalid_fork_id"] != 1 || counts[LayerCL]["not_cl"] != 2 {
+		t.Fatalf("counts = %v", counts)
+	}
+}
