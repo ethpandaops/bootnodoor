@@ -126,3 +126,39 @@ func (d *Database) GetBadNodesCount() (map[NodeLayer]int, error) {
 
 	return counts, rows.Err()
 }
+
+// GetBadNodeReasonCounts returns the number of bad nodes per layer and
+// rejection reason. Entries without a reason are counted under "".
+func (d *Database) GetBadNodeReasonCounts() (map[NodeLayer]map[string]int, error) {
+	rows, err := d.ReaderDb.Query(`
+		SELECT layer, COALESCE(reason, ''), COUNT(*) as count
+		FROM bad_nodes
+		GROUP BY layer, COALESCE(reason, '')
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	counts := make(map[NodeLayer]map[string]int, 2)
+
+	for rows.Next() {
+		var (
+			layer  NodeLayer
+			reason string
+			count  int
+		)
+
+		if err := rows.Scan(&layer, &reason, &count); err != nil {
+			return nil, err
+		}
+
+		if counts[layer] == nil {
+			counts[layer] = make(map[string]int, 4)
+		}
+
+		counts[layer][reason] = count
+	}
+
+	return counts, rows.Err()
+}

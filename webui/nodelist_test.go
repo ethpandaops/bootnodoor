@@ -31,6 +31,14 @@ import (
 func nodeListService(t *testing.T, bindPort uint16) *bootnode.Service {
 	t.Helper()
 
+	return nodeListServiceWith(t, bindPort, nil)
+}
+
+// nodeListServiceWith is nodeListService with the configuration adjusted by
+// mutate before the service is created.
+func nodeListServiceWith(t *testing.T, bindPort uint16, mutate func(*bootnode.Config)) *bootnode.Service {
+	t.Helper()
+
 	logger := logrus.New()
 	logger.SetLevel(logrus.ErrorLevel)
 
@@ -68,6 +76,10 @@ func nodeListService(t *testing.T, bindPort uint16) *bootnode.Service {
 	cfg.ELGenesisTime = 1000
 	cfg.CLConfig = &clconfig.Config{}
 	cfg.EnableDiscv4 = false
+
+	if mutate != nil {
+		mutate(cfg)
+	}
 
 	svc, err := bootnode.New(cfg)
 	if err != nil {

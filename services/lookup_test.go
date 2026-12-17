@@ -293,7 +293,7 @@ func TestPingServiceStatsRace(t *testing.T) {
 				} else {
 					ps.countV4Ping()
 				}
-				ps.countPong(time.Millisecond)
+				ps.countPong(time.Millisecond, j%2 == 0)
 				ps.countTimeout()
 			}
 		}()

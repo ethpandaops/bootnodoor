@@ -20,6 +20,13 @@ header.header-bar {
     box-shadow: 0 0.5em 1.5em rgba(0, 0, 0, .1), 0 0.125em 0.5em rgba(0, 0, 0, .15);
 }
 
+/* Every page uses the whole viewport width, capped for very large screens;
+   the header and footer share the cap so they line up with the page content. */
+.page-wide {
+    max-width: 2560px;
+    padding-inline: 1rem;
+}
+
 header.header-bar .navbar-brand {
     margin-right: 0;
 }

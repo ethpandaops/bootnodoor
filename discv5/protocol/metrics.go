@@ -6,6 +6,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+	dto "github.com/prometheus/client_model/go"
 
 	"github.com/ethpandaops/bootnodoor/discv5/node"
 )
@@ -83,4 +84,45 @@ func (h *Handler) recordHandshake(id node.ID, direction string) {
 	if finished >= 0 {
 		windowDistinctPeers.WithLabelValues(h.config.MetricsIdentity).Set(float64(finished))
 	}
+}
+
+// HandshakeStats is this handler's share of the handshake metrics, read back
+// from the Prometheus collectors so the web UI and /metrics cannot disagree.
+//
+// The collectors are keyed by Config.MetricsIdentity, so handlers sharing an
+// identity label share these numbers.
+type HandshakeStats struct {
+	// WhoareyouSent counts WHOAREYOU challenges sent, including repeats and
+	// challenges that never complete.
+	WhoareyouSent uint64
+	// Inbound counts handshakes a peer completed with us, split by whether the
+	// peer already completed one in the current or previous 6h window.
+	InboundNew       uint64
+	InboundReturning uint64
+	// Outbound counts handshakes we initiated that the peer answered.
+	OutboundNew       uint64
+	OutboundReturning uint64
+}
+
+// HandshakeStats returns the handshake counters for this handler's identity.
+func (h *Handler) HandshakeStats() HandshakeStats {
+	id := h.config.MetricsIdentity
+
+	return HandshakeStats{
+		WhoareyouSent:     counterValue(whoareyouSent.WithLabelValues(id)),
+		InboundNew:        counterValue(handshakesCompleted.WithLabelValues(id, "inbound", "new")),
+		InboundReturning:  counterValue(handshakesCompleted.WithLabelValues(id, "inbound", "returning")),
+		OutboundNew:       counterValue(handshakesCompleted.WithLabelValues(id, "outbound", "new")),
+		OutboundReturning: counterValue(handshakesCompleted.WithLabelValues(id, "outbound", "returning")),
+	}
+}
+
+// counterValue reads a counter's current value.
+func counterValue(c prometheus.Counter) uint64 {
+	var m dto.Metric
+	if err := c.Write(&m); err != nil || m.Counter == nil {
+		return 0
+	}
+
+	return uint64(m.Counter.GetValue())
 }

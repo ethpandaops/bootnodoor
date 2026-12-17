@@ -77,6 +77,15 @@ type Service struct {
 	// v5ProbesInFlight keeps one probe per node in flight
 	v5ProbesInFlight sync.Map // map[[32]byte]struct{}
 
+	// Reporting only: how FINDNODE requests were answered per protocol, how the
+	// liveness checks went per layer, and a short history for the web UI.
+	serveV5    serveCounters
+	serveV4    serveCounters
+	livenessEL livenessCounters
+	livenessCL livenessCounters
+	history    history
+	badNodes   badNodeCache
+
 	// Lifecycle
 	ctx       context.Context
 	cancel    context.CancelFunc
@@ -595,6 +604,7 @@ func (s *Service) Start() error {
 
 	// Start maintenance loops
 	go s.maintenanceLoop()
+	go s.historyLoop()
 
 	// Connect to bootnodes
 	go s.connectBootnodes()
@@ -940,7 +950,12 @@ func (s *Service) pingSample(table *nodes.FlatTable, ping *services.PingService,
 	sample := table.GetRandomActiveNodes(sampleSize)
 
 	s.config.Logger.WithField("count", len(sample)).WithField("layer", layer).Debug("pinging nodes")
-	ping.PingMultiple(sample)
+	results := ping.PingMultiple(sample)
+	if table == s.clTable {
+		s.livenessCL.count(results)
+	} else {
+		s.livenessEL.count(results)
+	}
 	table.PruneDeadNodes()
 }
 
@@ -1321,10 +1336,14 @@ func (s *Service) onFindNodeV5(id *identity, msg *v5protocol.FindNode, sourceNod
 		}
 	}
 
+	s.serveV5.requests.Add(1)
+
 	if serveEL && s.elTable != nil {
+		s.serveV5.fromEL.Add(1)
 		allNodes = append(allNodes, s.elTable.GetNodesByDistance(localID, msg.Distances, 8)...)
 	}
 	if serveCL && s.clTable != nil {
+		s.serveV5.fromCL.Add(1)
 		allNodes = append(allNodes, s.clTable.GetNodesByDistance(localID, msg.Distances, 8)...)
 	}
 
@@ -1338,6 +1357,12 @@ func (s *Service) onFindNodeV5(id *identity, msg *v5protocol.FindNode, sourceNod
 		if v5 := n.V5(); v5 != nil {
 			v5Nodes = append(v5Nodes, v5)
 		}
+	}
+
+	if !serveEL && !serveCL {
+		s.serveV5.refusedLayer.Add(1)
+	} else {
+		s.serveV5.countResponse(len(allNodes), len(v5Nodes), v5protocol.MaxNodesPerResponse)
 	}
 
 	return v5Nodes
@@ -1405,6 +1430,9 @@ func (s *Service) onFindNodeV4(from *v4node.Node, target []byte, requester *net.
 	var targetID [32]byte
 	copy(targetID[:], target)
 
+	s.serveV4.requests.Add(1)
+	s.serveV4.fromEL.Add(1)
+
 	// For v4, we find closest nodes to the target
 	allNodes := s.elTable.FindClosestNodes(targetID, 16)
 
@@ -1418,6 +1446,8 @@ func (s *Service) onFindNodeV4(from *v4node.Node, target []byte, requester *net.
 			v4Nodes = append(v4Nodes, v4)
 		}
 	}
+
+	s.serveV4.countResponse(len(allNodes), len(v4Nodes), 0)
 
 	return v4Nodes
 }
@@ -1810,36 +1840,29 @@ func (s *Service) checkAndAddNode(n *v5node.Node) bool {
 func (s *Service) filterNodesForRequester(nodeList []*nodes.Node, requester *net.UDPAddr, needsV5 bool) []*nodes.Node {
 	requesterIsLAN := v5node.IsLANAddress(requester.IP)
 
+	var withheld [withholdReasons]int
+
 	filtered := make([]*nodes.Node, 0, len(nodeList))
 	for _, n := range nodeList {
-		// Check protocol support
-		if needsV5 && !n.HasV5() {
-			continue
-		}
-		if !needsV5 && !n.HasV4() {
-			continue
-		}
-
-		// Apply LAN-aware filtering. A record can carry an address per family
-		// and clients dial the most global one, so a node is only withheld
-		// from a WAN requester when neither address is routable.
-		record := n.Record()
-		if record.IP() == nil && record.IP6() == nil {
-			continue
-		}
-
-		// WAN requesters only get WAN nodes
-		if !requesterIsLAN && !record.HasWANAddress() {
+		if reason := servable(n, requesterIsLAN, needsV5); reason != withholdNone {
+			withheld[reason]++
 			continue
 		}
 
 		id := n.ID()
 		if slices.ContainsFunc(filtered, func(kept *nodes.Node) bool { return kept.ID() == id }) {
+			withheld[withholdDuplicate]++
 			continue
 		}
 
 		filtered = append(filtered, n)
 	}
+
+	counters := &s.serveV4
+	if needsV5 {
+		counters = &s.serveV5
+	}
+	counters.countFiltered(len(nodeList), &withheld)
 
 	return filtered
 }
