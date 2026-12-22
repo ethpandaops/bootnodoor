@@ -28,13 +28,18 @@ window.NodeTable = (function () {
     if (abs < 60) str = abs + 's';
     else if (abs < 3600) str = Math.floor(abs / 60) + 'm';
     else if (abs < 86400) str = Math.floor(abs / 3600) + 'h';
-    else str = Math.floor(abs / 86400) + 'd';
+    else if (abs < 3153600000) str = Math.floor(abs / 86400) + 'd';
+    else str = '>100y';
     return diff < 0 ? 'in ' + str : str;
   }
 
   function formatDate(timestamp) {
     if (!timestamp) return 'never';
-    return new Date(timestamp * 1000).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+    /* Values come from peers' records and can be anything: toISOString throws
+       outside the Date range, which would abort rendering of the whole list. */
+    var d = new Date(timestamp * 1000);
+    if (isNaN(d.getTime())) return 'out of range';
+    return d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
   }
 
   function toTimestamp(value) {
@@ -436,14 +441,21 @@ window.NodeTable = (function () {
     e.preventDefault();
     copyText(el.getAttribute('data-copy')).then(function () {
       // Put back whichever icon the control had: copy buttons differ per value.
-      var icon = 'fa-copy';
-      for (var i = 0; i < el.classList.length; i++) {
-        var cls = el.classList[i];
-        if (cls.indexOf('fa-') === 0 && cls !== 'fa-check') icon = cls;
+      // Remembered on the element, so a click during the tick does not take
+      // the tick for the original.
+      var icon = el.getAttribute('data-nl-icon');
+      if (!icon) {
+        icon = 'fa-copy';
+        for (var i = 0; i < el.classList.length; i++) {
+          var cls = el.classList[i];
+          if (cls.indexOf('fa-') === 0 && cls !== 'fa-check') icon = cls;
+        }
+        el.setAttribute('data-nl-icon', icon);
       }
+      clearTimeout(el.nlCopyTimer);
       el.classList.remove(icon);
       el.classList.add('fa-check', 'nl-copied');
-      setTimeout(function () {
+      el.nlCopyTimer = setTimeout(function () {
         el.classList.remove('fa-check', 'nl-copied');
         el.classList.add(icon);
       }, 1200);
