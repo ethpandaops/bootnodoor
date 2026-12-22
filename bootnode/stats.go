@@ -4,6 +4,7 @@ import (
 	"time"
 
 	v4protocol "github.com/ethpandaops/bootnodoor/discv4/protocol"
+	v5protocol "github.com/ethpandaops/bootnodoor/discv5/protocol"
 	"github.com/ethpandaops/bootnodoor/discv5/session"
 	"github.com/ethpandaops/bootnodoor/services"
 	"github.com/ethpandaops/bootnodoor/transport"
@@ -21,32 +22,79 @@ type Stats struct {
 	HasV4    bool
 	Sessions session.Stats
 	Packets  transport.MetricsSnapshot
+
+	// LookupsEL and LookupsCL are the per-layer parts of Lookups.
+	LookupsEL services.LookupStats
+	LookupsCL services.LookupStats
+
+	// LivenessEL and LivenessCL split the liveness-check pings by layer; Ping
+	// holds the same pings split by protocol.
+	LivenessEL LivenessStats
+	LivenessCL LivenessStats
+
+	// ServeV5 and ServeV4 report how FINDNODE requests were answered.
+	ServeV5 ServeStats
+	ServeV4 ServeStats
+
+	// Handshakes is summed over the discv5 identities.
+	Handshakes v5protocol.HandshakeStats
+
+	// SessionLimit is the combined session cache capacity of all discv5
+	// identities (0 when discv5 is disabled).
+	SessionLimit int
+
+	// IPDiscovery is nil when IP discovery is disabled.
+	IPDiscovery *services.IPDiscoveryStats
 }
 
 // Discv5Stats is the deliberate subset of protocol.HandlerStats the web UI renders, summed per identity.
 type Discv5Stats struct {
-	InvalidPackets    int
-	FilteredResponses int
-	FindNodeReceived  int
-	PendingHandshakes int
-	PendingChallenges int
+	InvalidPackets     int
+	FindNodeReceived   int
+	PendingHandshakes  int
+	PendingChallenges  int
+	RejectedHandshakes int
+	RejectedChallenges int
+	EvictedHandshakes  int
+	EvictedChallenges  int
+	RequestsSent       int
+	RequestsAnswered   int
+	RequestsTimedOut   int
+	RequestsPending    int
 }
 
 // GetStats returns a snapshot of the service's discovery counters.
 func (s *Service) GetStats() Stats {
 	var out Stats
 
-	for _, ls := range []*services.LookupService{s.elLookupService, s.clLookupService} {
-		if ls == nil {
-			continue
-		}
-		l := ls.GetStats()
+	if s.elLookupService != nil {
+		out.LookupsEL = s.elLookupService.GetStats()
+	}
+	if s.clLookupService != nil {
+		out.LookupsCL = s.clLookupService.GetStats()
+	}
+	for _, l := range []services.LookupStats{out.LookupsEL, out.LookupsCL} {
 		out.Lookups.LookupsStarted += l.LookupsStarted
 		out.Lookups.LookupsCompleted += l.LookupsCompleted
 		out.Lookups.LookupsFailed += l.LookupsFailed
+		out.Lookups.LookupsTimedOut += l.LookupsTimedOut
 		out.Lookups.NodesDiscovered += l.NodesDiscovered
+		out.Lookups.NodesAccepted += l.NodesAccepted
+		out.Lookups.RejectedFilter += l.RejectedFilter
+		out.Lookups.RejectedLayer += l.RejectedLayer
+		out.Lookups.RejectedPool += l.RejectedPool
 		out.Lookups.LookupsV5 += l.LookupsV5
 		out.Lookups.LookupsV4 += l.LookupsV4
+	}
+
+	out.LivenessEL = s.livenessEL.snapshot()
+	out.LivenessCL = s.livenessCL.snapshot()
+	out.ServeV5 = s.serveV5.snapshot()
+	out.ServeV4 = s.serveV4.snapshot()
+
+	if s.ipDiscovery != nil {
+		ipStats := s.ipDiscovery.GetStats()
+		out.IPDiscovery = &ipStats
 	}
 
 	var totalRTT time.Duration
@@ -61,6 +109,8 @@ func (s *Service) GetStats() Stats {
 			out.Ping.PingTimeouts += p.PingTimeouts
 			out.Ping.PingsV5 += p.PingsV5
 			out.Ping.PingsV4 += p.PingsV4
+			out.Ping.PongsV5 += p.PongsV5
+			out.Ping.PongsV4 += p.PongsV4
 			// Weight by the sample count behind each average: EL and CL rarely
 			// answer the same number of pings, and averaging the averages would
 			// let the quieter identity move the aggregate as much as the busier one.
@@ -74,16 +124,31 @@ func (s *Service) GetStats() Stats {
 			if h := id.discv5Service.Handler(); h != nil {
 				d := h.GetStats()
 				out.Discv5.InvalidPackets += d.InvalidPackets
-				out.Discv5.FilteredResponses += d.FilteredResponses
 				out.Discv5.FindNodeReceived += d.FindNodeReceived
 				out.Discv5.PendingHandshakes += d.PendingHandshakes
 				out.Discv5.PendingChallenges += d.PendingChallenges
+				out.Discv5.RejectedHandshakes += d.RejectedHandshakes
+				out.Discv5.RejectedChallenges += d.RejectedChallenges
+				out.Discv5.EvictedHandshakes += d.EvictedHandshakes
+				out.Discv5.EvictedChallenges += d.EvictedChallenges
+				out.Discv5.RequestsSent += d.RequestStats.TotalRequests
+				out.Discv5.RequestsAnswered += d.RequestStats.SuccessfulRequests
+				out.Discv5.RequestsTimedOut += d.RequestStats.TimedOutRequests
+				out.Discv5.RequestsPending += d.RequestStats.PendingRequests
+
+				hs := h.HandshakeStats()
+				out.Handshakes.WhoareyouSent += hs.WhoareyouSent
+				out.Handshakes.InboundNew += hs.InboundNew
+				out.Handshakes.InboundReturning += hs.InboundReturning
+				out.Handshakes.OutboundNew += hs.OutboundNew
+				out.Handshakes.OutboundReturning += hs.OutboundReturning
 			}
 			if c := id.discv5Service.Sessions(); c != nil {
 				sess := c.GetStats()
 				out.Sessions.Total += sess.Total
 				out.Sessions.Active += sess.Active
 				out.Sessions.Expired += sess.Expired
+				out.SessionLimit += s.config.MaxSessions
 			}
 		}
 

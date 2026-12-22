@@ -36,6 +36,8 @@ type PingService struct {
 	pingTimeouts   int
 	pingsV5        int // Pings sent via v5
 	pingsV4        int // Pings sent via v4
+	pongsV5        int // Pings answered via v5
+	pongsV4        int // Pings answered via v4
 	avgRTT         time.Duration
 	totalRTT       time.Duration
 	rttSampleCount int
@@ -99,7 +101,7 @@ func (ps *PingService) Ping(n *nodedb.Node) (bool, time.Duration, error) {
 
 			if resp.Error == nil {
 				// Success
-				ps.countPong(rtt)
+				ps.countPong(rtt, true)
 				n.UpdateRTT(rtt)
 				n.ResetFailureCount()
 
@@ -157,7 +159,7 @@ func (ps *PingService) Ping(n *nodedb.Node) (bool, time.Duration, error) {
 		}
 
 		// Success
-		ps.countPong(rtt)
+		ps.countPong(rtt, false)
 		n.UpdateRTT(rtt)
 		n.ResetFailureCount()
 
@@ -474,22 +476,34 @@ func (ps *PingService) countTimeout() {
 	ps.mu.Unlock()
 }
 
-func (ps *PingService) countPong(rtt time.Duration) {
+func (ps *PingService) countPong(rtt time.Duration, viaV5 bool) {
 	ps.mu.Lock()
 	ps.pongsReceived++
+	if viaV5 {
+		ps.pongsV5++
+	} else {
+		ps.pongsV4++
+	}
 	ps.totalRTT += rtt
 	ps.rttSampleCount++
 	ps.avgRTT = ps.totalRTT / time.Duration(ps.rttSampleCount)
 	ps.mu.Unlock()
 }
 
-// PingStats returns statistics about PING operations.
+// PingStats is a snapshot of the liveness-check counters.
+//
+// PingsSent counts nodes pinged, not packets: a node whose discv5 ping goes
+// unanswered is retried over discv4 when it speaks it, which moves both PingsV5
+// and PingsV4 for one PingsSent. Every ping ends in exactly one of PongsReceived
+// or PingTimeouts. Protocol-support probes are not counted here.
 type PingStats struct {
 	PingsSent     int
 	PongsReceived int
 	PingTimeouts  int
-	PingsV5       int // Pings sent via discv5
-	PingsV4       int // Pings sent via discv4
+	PingsV5       int // Ping attempts over discv5
+	PingsV4       int // Ping attempts over discv4
+	PongsV5       int // Pings answered over discv5
+	PongsV4       int // Pings answered over discv4
 	AverageRTT    time.Duration
 	SuccessRate   float64
 }
@@ -510,6 +524,8 @@ func (ps *PingService) GetStats() PingStats {
 		PingTimeouts:  ps.pingTimeouts,
 		PingsV5:       ps.pingsV5,
 		PingsV4:       ps.pingsV4,
+		PongsV5:       ps.pongsV5,
+		PongsV4:       ps.pongsV4,
 		AverageRTT:    ps.avgRTT,
 		SuccessRate:   successRate,
 	}

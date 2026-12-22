@@ -601,3 +601,52 @@ func TestRemoveEvictsActiveNode(t *testing.T) {
 		t.Fatalf("second Remove returned %v, want nil", again)
 	}
 }
+
+// The per-IP rejection counter must count each refusal once: a new node turned
+// away at admission and an active node evicted after moving onto a full IP.
+func TestIPLimitRejectionsCountEachRefusalOnce(t *testing.T) {
+	database := persistTestDB(t, filepath.Join(t.TempDir(), "ip-rejections.db"))
+	defer database.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	logger := quietTableLogger()
+	ndb := NewNodeDB(ctx, database, db.LayerEL, logger)
+	table, err := NewFlatTable(FlatTableConfig{DB: ndb, MaxActiveNodes: 10, MaxNodesPerIP: 1, Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sharedIP := net.IPv4(10, 4, 0, 1)
+	otherIP := net.IPv4(10, 4, 0, 2)
+
+	first := NewFromV5(makeV5At(t, sharedIP), ndb)
+	first.SetLastSeen(time.Now())
+	if !table.Add(first) {
+		t.Fatal("first node was not admitted")
+	}
+
+	refused := NewFromV5(makeV5At(t, sharedIP), ndb)
+	refused.SetLastSeen(time.Now())
+	if table.Add(refused) {
+		t.Fatal("second node on the same IP was admitted")
+	}
+	if got := table.GetStats().IPLimitRejections; got != 1 {
+		t.Fatalf("after a refused admission: IPLimitRejections = %d, want 1", got)
+	}
+
+	movingV5 := makeV5At(t, otherIP)
+	moving := NewFromV5(movingV5, ndb)
+	moving.SetV4(v4node.New(movingV5.PublicKey(), &net.UDPAddr{IP: otherIP, Port: 9000}))
+	moving.SetLastSeen(time.Now())
+	if !table.Add(moving) {
+		t.Fatal("third node was not admitted")
+	}
+	moving.SetV4(v4node.New(movingV5.PublicKey(), &net.UDPAddr{IP: sharedIP, Port: 9100}))
+	if table.Add(moving) {
+		t.Fatal("moved node bypassed the destination IP limit")
+	}
+	if got := table.GetStats().IPLimitRejections; got != 2 {
+		t.Fatalf("after an eviction: IPLimitRejections = %d, want 2", got)
+	}
+}
