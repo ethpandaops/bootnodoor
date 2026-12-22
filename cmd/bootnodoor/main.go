@@ -73,6 +73,7 @@ var (
 	maxActiveNodes int
 	maxNodesPerIP  int
 	discv4MaxNodes int
+	maxSessions    int
 
 	// Layer selection
 	enableEL bool
@@ -155,6 +156,7 @@ func init() {
 	rootCmd.Flags().IntVar(&maxActiveNodes, "max-active-nodes", 500, "Maximum number of active nodes per table")
 	rootCmd.Flags().IntVar(&maxNodesPerIP, "max-nodes-per-ip", 10, "Maximum number of nodes per IP address")
 	rootCmd.Flags().IntVar(&discv4MaxNodes, "discv4-max-nodes", 50000, "Maximum number of nodes discv4 tracks for bonding")
+	rootCmd.Flags().IntVar(&maxSessions, "max-sessions", 1024, "Maximum discv5 sessions per identity")
 
 	// Layer selection
 	rootCmd.Flags().BoolVar(&enableEL, "enable-el", true, "Enable Execution Layer support (discv4 + discv5)")
@@ -545,6 +547,7 @@ func runBootnode(cmd *cobra.Command, args []string) error {
 	config.MaxActiveNodes = maxActiveNodes
 	config.MaxNodesPerIP = maxNodesPerIP
 	config.Discv4MaxNodes = discv4MaxNodes
+	config.MaxSessions = maxSessions
 	config.Logger = logger
 
 	// Set EL config if provided
