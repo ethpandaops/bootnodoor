@@ -68,6 +68,8 @@ window.Overview = (function () {
 
   function date(timestamp) {
     if (!timestamp) return DASH;
+    // toISOString throws outside the Date range
+    if (isNaN(new Date(timestamp * 1000).getTime())) return 'out of range';
     return new Date(timestamp * 1000).toISOString().replace('T', ' ').replace(/:\d\d\.\d+Z$/, ' UTC');
   }
 
@@ -493,6 +495,10 @@ window.Overview = (function () {
       out.push({ key: 'serve', level: 'idle', title: 'No lookups yet', text: 'No FINDNODE request has been answered from the tables since start.' });
     } else if (t.EmptyWithheld > 0 && t.EmptyWithheld >= t.Answered) {
       out.push({ key: 'serve', level: 'bad', title: 'Requesters leave empty-handed', text: pct(t.EmptyWithheld, t.Requests) + ' of lookups were answered empty because every candidate was withheld; only ' + pct(t.Answered, t.Requests) + ' carried nodes.' });
+    } else if (!t.Answered) {
+      // Nothing withheld, but nothing handed out either: no match at the
+      // requested distances, or requesters from another chain.
+      out.push({ key: 'serve', level: 'warn', title: 'No lookup returned nodes', text: num(t.Requests) + ' lookups since start: ' + num(t.EmptyNoMatch) + ' found no node at the requested distances, ' + num(t.RefusedLayer) + ' came from requesters on another chain.' });
     } else {
       out.push({ key: 'serve', level: 'ok', title: pct(t.Answered, t.Requests) + ' of lookups return nodes', text: num(t.Requests) + ' lookups since start, ' + perMin(d.Rates.Requests1m) + ' now' + (t.EmptyWithheld ? '; ' + pct(t.EmptyWithheld, t.Requests) + ' empty because withheld.' : '.') });
     }
